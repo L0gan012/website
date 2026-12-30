@@ -1,286 +1,561 @@
 "use client";
+import { order, paths, signs } from "./doors";
+import { rooms, type Room } from "./workshops";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { DesignActions } from "./designs";
+import { decode } from "./vessel";
+import VesselControls from "./VesselControls";
+import Image from "next/image";
+import { studio, initial } from "./studio";
 
-import NextLink from "next/link";
-import {
-  Box,
-  Button,
-  Card,
-  CardActionArea,
-  Container,
-  Typography,
-} from "@mui/material";
+function Icon({ path }: { path: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width="22"
+      height="22"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.7"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d={path} />
+    </svg>
+  );
+}
 
-const ink = "#17201d";
-const paper = "#f4f1ea";
-
-const sectionLabel = {
-  fontSize: 12,
-  fontWeight: 800,
-  letterSpacing: "0.16em",
-  textTransform: "uppercase",
-};
+type Panel = "kiln" | number | "cart" | "collection";
+const minBrush = 4,
+  maxBrush = 28;
 
 export default function Home() {
-  const cards = [
-    {
-      number: "01",
-      eyebrow: "Code & design",
-      title: "Tech",
-      href: "/tech",
-      color: "#aabfaf",
-    },
-    {
-      number: "02",
-      eyebrow: "Clay & craft",
-      title: "Pottery",
-      href: "/pottery",
-      color: "#e1bca7",
-    },
-    {
-      number: "03",
-      eyebrow: "Wood & grain",
-      title: "Woodworking",
-      href: "/woodworking",
-      color: "#cfccdf",
-    },
-  ];
+  const [panel, open] = useState<Panel | null>(null);
+  const [room, setRoom] = useState<Room>("pottery");
+  const [running, run] = useState(true);
+  const [house, setHouse] = useState(true);
+  const pottery = room === "pottery";
+  const go = useCallback((destination: Room) => {
+    setHouse(false);
+    setRoom(destination);
+    run(!window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  }, []);
+  const [wheelUsed, setWheelUsed] = useState(false);
+  const [shopUsed, setShopUsed] = useState(false);
+  // Fast Refresh can preserve a scene created by an older studio module.
+  const createStudio = studio;
+  const [active, setActive] = useState<{
+    factory: typeof studio;
+    scene: ReturnType<typeof studio>;
+  } | null>(null);
+  const shop = active?.factory === createStudio ? active.scene : null;
+  const [cart, setCart] = useState<Record<number, number>>({});
+  const count = Object.values(cart).reduce((a, b) => a + b, 0);
+  function adjust(id: number, amount: number) {
+    const next = { ...cart, [id]: Math.max(0, (cart[id] || 0) + amount) };
+    setCart(next);
+    try {
+      localStorage.setItem("kiln-cart-v1", JSON.stringify(next));
+    } catch {}
+  }
+  const roomTip = useRef<HTMLDivElement>(null),
+    canvas = useRef<HTMLCanvasElement>(null),
+    label = useRef<HTMLButtonElement>(null),
+    shelf = useRef<HTMLButtonElement>(null),
+    kilnTip = useRef<HTMLButtonElement>(null);
+  const [editing, edit] = useState(false),
+    [design, change] = useState(initial),
+    [help, show] = useState(false);
+  const [kilnUsed, setKilnUsed] = useState(false);
+  const [spinning, setSpinning] = useState(true);
+  const [brush, setBrush] = useState(12);
+  const [undo, setUndo] = useState<(typeof initial)[]>([]);
+  useEffect(() => {
+    const scene = createStudio(
+      canvas.current!,
+      roomTip.current!,
+      label.current!,
+      shelf.current!,
+      kilnTip.current!,
+      () => edit(true),
+      open,
+      change,
+      (before) => setUndo((history) => [...history.slice(-29), before]),
+      (steps) =>
+        setBrush((size) =>
+          Math.max(minBrush, Math.min(maxBrush, size + steps)),
+        ),
+      () => {
+        setKilnUsed(true);
+        open("kiln");
+      },
+      () => run((on) => !on),
+      go,
+    );
+    setActive({ factory: createStudio, scene });
+    try {
+      const saved = JSON.parse(localStorage.getItem("kiln-cart-v1") || "{}");
+      const restored: Record<number, number> = {};
+      scene.products.forEach((_, id) => {
+        if (Number.isSafeInteger(saved[id]) && saved[id] > 0)
+          restored[id] = saved[id];
+      });
+      setCart(restored);
+    } catch {}
+    function openShared() {
+      const hash = location.hash;
+      if (!hash.startsWith("#vessel=")) return;
+      const shared = decode(hash.slice(8));
+      if (shared) {
+        setUndo([]);
+        setHouse(false);
+        setRoom("pottery");
+        change(shared);
+        edit(true);
+        open(null);
+        history.replaceState(
+          history.state,
+          "",
+          location.pathname + location.search,
+        );
+      }
+    }
+    openShared();
+    window.addEventListener("hashchange", openShared);
+    return () => {
+      window.removeEventListener("hashchange", openShared);
+      scene.dispose();
+    };
+  }, [createStudio, go]);
+  useEffect(() => shop?.switchRoom(room, house), [shop, room, house]);
+  useEffect(() => shop?.run(running), [shop, running]);
+  useEffect(() => shop?.edit(editing), [shop, editing]);
+  useEffect(() => shop?.setBrush(brush / 100), [brush, shop]);
+  useEffect(() => shop?.spin(spinning), [shop, spinning]);
+  useEffect(() => shop?.change(design), [shop, design]);
 
   return (
-    <Box component="main" sx={{ minHeight: "calc(100vh - 140px)", bgcolor: paper, color: ink }}>
-      <Container
-        maxWidth="xl"
-        component="section"
-        aria-labelledby="intro-heading"
-        sx={{
-          minHeight: 590,
-          py: { xs: 7, md: 9 },
-          display: "grid",
-          gridTemplateColumns: { xs: "1fr", md: "1.08fr 0.92fr" },
-          alignItems: "center",
-          gap: { xs: 5, md: 7 },
+    <main>
+      <canvas
+        ref={canvas}
+        aria-label={house ? "House and garden" : rooms[room]}
+      />
+      <div className="room-tip" hidden ref={roomTip} />
+      <header>
+        <div className="brand">
+          <svg
+            width="46"
+            height="49"
+            viewBox="0 0 46 49"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="3"
+            strokeLinecap="round"
+          >
+            <path d="M13 5Q23 2 33 5M16 9C17 19 3 18 4 30Q5 40 15 44H31Q41 40 42 30C43 18 29 19 30 9Q23 11 16 9ZM5 26Q23 32 41 26M6 34Q23 39 40 34" />
+          </svg>
+          Kiln
+        </div>
+        <button
+          className="cart"
+          aria-label={`Cart, ${count} items`}
+          onClick={() => open("cart")}
+        >
+          <Icon path="M5 7h14l1 14H4L5 7ZM9 9V6a3 3 0 0 1 6 0v3" />
+          {count}
+        </button>
+        <button aria-label="Studio guide" onClick={() => show(true)}>
+          <Icon path="M8 9a4 4 0 1 1 6 3.5Q12 13.5 12 16M12 20v-.5" />
+        </button>
+      </header>
+      <button
+        className="start"
+        hidden={house || !pottery || editing || wheelUsed}
+        ref={label}
+        onClick={() => {
+          setWheelUsed(true);
+          edit(true);
         }}
       >
-        <Box sx={{ maxWidth: 660 }}>
-          <Typography sx={{ ...sectionLabel, mb: 3 }}>
-            Software developer / maker
-          </Typography>
-          <Typography
-            id="intro-heading"
-            component="h1"
-            sx={{
-              fontFamily: "Georgia, serif",
-              fontSize: { xs: 52, sm: 68, md: "clamp(58px, 6.5vw, 96px)" },
-              fontWeight: 400,
-              lineHeight: 0.94,
-              letterSpacing: "-0.055em",
-            }}
+        Start throwing <Icon path="M5 19 18 6M6 6h12v12" />
+      </button>
+      <button
+        className="start shelf"
+        ref={shelf}
+        hidden={house || !pottery || editing || !shop || shopUsed}
+        onClick={() => {
+          setShopUsed(true);
+          open("collection");
+        }}
+      >
+        Shop <Icon path="M5 19 18 6M6 6h12v12" />
+      </button>
+      <button
+        ref={kilnTip}
+        className="kiln-tip"
+        hidden={house || !pottery || !shop || editing || kilnUsed}
+        onClick={() => {
+          setKilnUsed(true);
+          open("kiln");
+        }}
+      >
+        Coming soon <Icon path="M5 19 18 6M6 6h12v12" />
+      </button>
+      {!editing ? (
+        <>
+          {house ? (
+            <nav className="room-links" aria-label="Choose a room">
+              {order.map((id) => (
+                <button
+                  key={id}
+                  onFocus={() => shop?.focusRoom(id)}
+                  onBlur={() => shop?.focusRoom()}
+                  onClick={() => go(id)}
+                >
+                  {signs[id]}
+                </button>
+              ))}
+            </nav>
+          ) : (
+            <nav className="exits" aria-label="Connecting rooms">
+              {paths[room].map(
+                (id, i) =>
+                  id && (
+                    <button
+                      className={i ? "right" : "left"}
+                      key={i}
+                      aria-label={"Go to " + rooms[id]}
+                      title={rooms[id]}
+                      onClick={() => go(id)}
+                    >
+                      <Icon
+                        path={
+                          i ? "M5 12h14m-6-6 6 6-6 6" : "M19 12H5m6-6-6 6 6 6"
+                        }
+                      />
+                      {signs[id]}
+                    </button>
+                  ),
+              )}
+            </nav>
+          )}
+          <button
+            hidden={house}
+            className="room-picker"
+            aria-pressed={house}
+            onClick={() => setHouse(!house)}
           >
-            Hi, I&apos;m Logan.
-            <Box component="span" sx={{ display: "block", mt: 1.5, color: "#687b70", fontStyle: "italic" }}>
-              I build things with care.
-            </Box>
-          </Typography>
-          <Typography sx={{ maxWidth: 510, mt: 3.5, color: "#56615c", fontSize: 18, lineHeight: 1.7 }}>
-            This is a small collection of my work, experiments, and other things I enjoy making.
-          </Typography>
-          <Box sx={{ display: "flex", flexDirection: { xs: "column", sm: "row" }, alignItems: { xs: "flex-start", sm: "center" }, gap: 3.5, mt: 4.5 }}>
-            <Button
-              component={NextLink}
-              href="/tech"
-              variant="contained"
-              disableElevation
-              endIcon={<Box component="span" sx={{ fontSize: 18 }}>↗</Box>}
-              sx={{
-                minHeight: 50,
-                px: 2.5,
-                borderRadius: 999,
-                bgcolor: ink,
-                color: paper,
-                fontWeight: 800,
-                textTransform: "none",
-                "&:hover": { bgcolor: "#2d3b35", transform: "translateY(-2px)" },
+            <Icon path="M2 11 12 3l10 8M5 9v12h14V9M10 21v-7h4v7" />
+            House view
+          </button>
+          {!house && room === "lounge" && (
+            <button className="machine-control" onClick={() => go("pottery")}>
+              Pottery shed ↗
+            </button>
+          )}
+          {!house && (room === "wood" || room === "lab") && (
+            <button
+              className="machine-control"
+              onClick={() => run((on) => !on)}
+            >
+              {running ? "Ⅱ Pause" : "▶ Start"}{" "}
+              {room === "wood" ? "lathe" : "printer"}
+            </button>
+          )}
+          <div className="hint">
+            <Icon path="M8 3 4 7l4 4M4 7h16M16 13l4 4-4 4M20 17H4" />
+            {house ? "Drag to orbit · Select a room" : "Drag to rotate 360°"}
+          </div>
+          <div className="zoom">
+            {[-1, 1].map((i) => (
+              <button
+                key={i}
+                aria-label={i < 0 ? "Zoom in" : "Zoom out"}
+                onClick={() => shop?.zoom(i * 0.12)}
+              >
+                <Icon path={i < 0 ? "M5 12h14M12 5v14" : "M5 12h14"} />
+              </button>
+            ))}
+          </div>
+        </>
+      ) : (
+        <aside>
+          <div className="wheel-tools">
+            <button className="back" onClick={() => edit(false)}>
+              ← Back to studio
+            </button>
+            <button className="spin" onClick={() => setSpinning(!spinning)}>
+              {spinning ? "Ⅱ Pause" : "▶ Spin"}
+            </button>
+          </div>
+          <h1>Shape your vessel</h1>
+          <p className="drag-tip">
+            Drag the clay to shape it. Scroll over the vessel to resize the
+            brush.
+          </p>
+          <div className="brush">
+            <label>
+              Brush size
+              <input
+                type="range"
+                min={minBrush}
+                max={maxBrush}
+                value={brush}
+                onChange={(e) => setBrush(+e.target.value)}
+              />
+            </label>
+            <button
+              disabled={!undo.length}
+              onClick={() => {
+                change({ ...undo[undo.length - 1], scale: design.scale });
+                setUndo(undo.slice(0, -1));
               }}
             >
-              View my work
-            </Button>
-            <Button
-              component="a"
-              href="mailto:hello@logansauer.com"
-              sx={{
-                px: 0,
-                pb: 0.5,
-                borderRadius: 0,
-                borderBottom: "1px solid",
-                borderColor: ink,
-                color: ink,
-                fontWeight: 800,
-                textTransform: "none",
+              ↶ Undo
+            </button>
+          </div>
+          <VesselControls design={design} change={change} />
+          {shop && (
+            <DesignActions
+              design={design}
+              load={(d) => {
+                setUndo([]);
+                change(d);
               }}
-            >
-              Say hello
-            </Button>
-          </Box>
-        </Box>
+              preview={shop.preview}
+            />
+          )}
+        </aside>
+      )}
+      {shop && panel !== null && (
+        <Shop
+          key={panel}
+          shop={shop}
+          panel={panel}
+          cart={cart}
+          adjust={adjust}
+          open={open}
+        />
+      )}
+      {help && (
+        <div className="overlay" onClick={() => show(false)}>
+          <article role="dialog" aria-label="Studio guide">
+            <h1>Studio guide</h1>
+            <p>
+              In House view, hover to identify a room and select it to enter.
+              Drag to rotate 360°. Select a door or use the arrows to move next
+              door. Choose House view to see the property and enter any room.
+            </p>
+            {house || room === "lounge" || room === "kitchen" ? (
+              <p>
+                The kitchen connects the garage to the living room. The living
+                room leads to the office, and its garden door leads to the
+                pottery shed.
+              </p>
+            ) : pottery ? (
+              <>
+                <p>
+                  Select a pot on the back shelves to view it or add it to your
+                  cart. Drag to look around and use + or − to zoom. Select the
+                  wheel to start throwing. The kiln glows when new pieces are
+                  coming soon.
+                </p>
+                <p>
+                  Drag the clay away from its center to widen it or inward to
+                  narrow it. Drag vertically to shift the curve or lift the rim.
+                  Drag outside the vessel to inspect the rim. Save your design
+                  or submit a commission request.
+                </p>
+              </>
+            ) : (
+              <p>
+                Drag to explore and use + or − to zoom. Click the{" "}
+                {room === "wood" ? "lathe" : "3D printer"} to pause or restart
+                it.
+              </p>
+            )}
+            <button autoFocus onClick={() => show(false)}>
+              Got it
+            </button>
+          </article>
+        </div>
+      )}
+    </main>
+  );
+}
 
-        <Box
-          aria-label="Abstract geometric artwork"
-          sx={{
-            position: "relative",
-            minHeight: { xs: 330, sm: 380, md: 440 },
-            border: `1px solid ${ink}`,
-            bgcolor: "#dbe3dc",
-            backgroundImage:
-              "linear-gradient(rgba(23,32,29,.16) 1px, transparent 1px), linear-gradient(90deg, rgba(23,32,29,.16) 1px, transparent 1px)",
-            backgroundSize: "44px 44px",
-          }}
-        >
-          <Box
-            sx={{
-              position: "absolute",
-              width: { xs: 230, md: 290 },
-              height: { xs: 230, md: 290 },
-              top: "50%",
-              left: "50%",
-              transform: "translate(-50%, -56%)",
-              border: `1px solid ${ink}`,
-              borderRadius: "50%",
-              "&:before": {
-                content: '""',
-                position: "absolute",
-                inset: 38,
-                border: `1px solid ${ink}`,
-                borderRadius: "50%",
-                bgcolor: "#b8c8bd",
-              },
-              "&:after": {
-                content: '""',
-                position: "absolute",
-                width: 86,
-                height: 86,
-                left: "50%",
-                top: "50%",
-                transform: "translate(-50%, -50%)",
-                border: `1px solid ${ink}`,
-                borderRadius: "50%",
-                bgcolor: "#efb95e",
-                boxShadow: "118px 0 0 -34px #d8a3a1",
-              },
-            }}
-          >
-            <Box sx={{ position: "absolute", width: 16, height: 16, top: 16, right: 44, borderRadius: "50%", bgcolor: ink }} />
-          </Box>
-          <Typography
-            sx={{
-              position: "absolute",
-              left: 24,
-              bottom: 18,
-              fontFamily: "Georgia, serif",
-              fontSize: 15,
-              fontStyle: "italic",
-              lineHeight: 1.35,
-            }}
-          >
-            Based somewhere
-            <br />
-            in the creative process
-          </Typography>
-        </Box>
-      </Container>
-
-      <Box component="section" aria-labelledby="featured-heading" sx={{ borderTop: "1px solid rgba(23,32,29,.16)", px: { xs: 2.5, md: 6 }, py: { xs: 6, md: 7 }, bgcolor: "#fbfaf7" }}>
-        <Container maxWidth="lg" disableGutters>
-          <Box sx={{ display: "flex", flexDirection: { xs: "column", sm: "row" }, alignItems: { xs: "flex-start", sm: "flex-end" }, justifyContent: "space-between", mb: 3.5 }}>
-            <Typography sx={{ ...sectionLabel, mb: { xs: 1, sm: 0 }, color: "#78827d" }}>Explore</Typography>
-            <Typography id="featured-heading" component="h2" sx={{ fontFamily: "Georgia, serif", fontSize: { xs: 31, md: 36 }, fontWeight: 400, letterSpacing: "-0.03em" }}>
-              A few places to start
-            </Typography>
-          </Box>
-
-          <Box
-            sx={{
-              display: "grid",
-              gridTemplateColumns: { xs: "1fr", md: "repeat(3, 1fr)" },
-              gap: 2,
-            }}
-          >
-            {cards.map((card) => (
-              <Card
-                key={card.title}
-                elevation={0}
-                sx={{
-                  height: { xs: 410, md: 390 },
-                  border: `1px solid ${ink}`,
-                  borderRadius: 0,
-                  bgcolor: card.color,
-                  transition: "transform 220ms ease, box-shadow 220ms ease",
-                  "&:hover": { transform: "translateY(-5px)", boxShadow: `8px 8px 0 ${ink}` },
+function Shop({
+  shop,
+  panel,
+  cart,
+  adjust,
+  open,
+}: {
+  shop: ReturnType<typeof studio>;
+  panel: Panel;
+  cart: Record<number, number>;
+  adjust: (id: number, n: number) => void;
+  open: (id: Panel | null) => void;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [view, setView] = useState(0);
+  useEffect(() => {
+    dialog.current?.showModal();
+  }, []);
+  const items = shop.products.flatMap((p, id) =>
+    cart[id] ? [{ ...p, id, qty: cart[id] }] : [],
+  );
+  const names = ["Front", "Angled", "Overhead"];
+  const product = typeof panel === "number" ? shop.products[panel] : null;
+  return (
+    <dialog
+      ref={dialog}
+      aria-label={
+        panel === "kiln"
+          ? "Coming soon"
+          : panel === "collection"
+            ? "Shop"
+            : (product?.name ?? "Your cart")
+      }
+      onCancel={() => open(null)}
+      onClick={(e) => {
+        if (e.target === dialog.current) open(null);
+      }}
+    >
+      <div className="shop">
+        <button className="close" aria-label="Close" onClick={() => open(null)}>
+          ×
+        </button>
+        {panel === "kiln" ? (
+          <div className="coming-soon">
+            <h1>Coming soon</h1>
+          </div>
+        ) : panel === "collection" ? (
+          <div className="collection">
+            <h1>Shop the shelves</h1>
+            <div className="pieces">
+              {shop.products.map(({ name, price }, id) => (
+                <button key={id} onClick={() => open(id)}>
+                  <Image
+                    unoptimized
+                    width={200}
+                    height={200}
+                    alt=""
+                    src={shop.picture(id, 0)}
+                  />
+                  {name}
+                  <span>${price}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : product && typeof panel === "number" ? (
+          <div className="detail">
+            <div className="gallery">
+              <Image
+                unoptimized
+                width={640}
+                height={640}
+                src={shop.picture(panel, view)}
+                alt={product.name + " — " + names[view] + " view"}
+              />
+              <div className="thumbs">
+                {names.map((name, i) => (
+                  <button
+                    key={name}
+                    aria-label={name + " view"}
+                    aria-pressed={i === view}
+                    onClick={() => setView(i)}
+                  >
+                    <Image
+                      unoptimized
+                      src={shop.picture(panel, i)}
+                      alt=""
+                      width={55}
+                      height={55}
+                    />
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="info">
+              <button className="back" onClick={() => open("collection")}>
+                ← Shop the shelves
+              </button>
+              <h1>{product.name}</h1>
+              <strong>${product.price}</strong>
+              <p>{product.description}</p>
+              <button
+                className="primary"
+                onClick={() => {
+                  adjust(panel, 1);
+                  open("cart");
                 }}
               >
-                <CardActionArea
-                  component={NextLink}
-                  href={card.href}
-                  sx={{ height: "100%", alignItems: "stretch", color: ink }}
-                >
-                  <Typography sx={{ position: "absolute", zIndex: 2, top: 18, left: 18, fontSize: 11, fontWeight: 800, letterSpacing: "0.12em" }}>
-                    {card.number}
-                  </Typography>
-                  <Box sx={{ height: 290, position: "relative", overflow: "hidden" }}>
-                    {card.title === "Tech" && (
-                      <Box sx={{ position: "absolute", left: 24, right: 24, top: 24, bottom: 0, border: `1px solid ${ink}`, borderBottom: 0, bgcolor: "#edf0e8" }}>
-                        <Box sx={{ position: "absolute", width: "74%", height: "76%", left: "13%", top: "18%", border: `1px solid ${ink}`, bgcolor: "#edf0e8", transform: "perspective(500px) rotateY(-7deg)" }} />
-                        <Box sx={{ position: "absolute", width: "28%", height: "58%", right: "4%", bottom: 0, border: `1px solid ${ink}`, bgcolor: "#efb95e", transform: "skewY(-12deg)" }} />
-                      </Box>
-                    )}
-                    {card.title === "Pottery" && (
-                      <>
-                        <Box sx={{ position: "absolute", width: 220, height: 32, left: "50%", bottom: 28, transform: "translateX(-50%)", borderRadius: "50%", bgcolor: "rgba(92,57,43,.16)", filter: "blur(4px)" }} />
-                        <Box sx={{ position: "absolute", width: 160, height: 180, left: "50%", bottom: 48, transform: "translateX(-50%)", border: `1px solid ${ink}`, borderRadius: "48% 48% 32% 32%", bgcolor: "#e9d8b7" }}>
-                          <Box sx={{ position: "absolute", width: 92, height: 28, left: "50%", top: -14, transform: "translateX(-50%)", border: `1px solid ${ink}`, borderRadius: "50%", bgcolor: "#c99e78" }} />
-                          <Box sx={{ position: "absolute", width: 96, height: 48, left: 30, top: 78, border: `1px solid ${ink}`, borderRadius: "50%", bgcolor: "#869b87" }} />
-                        </Box>
-                      </>
-                    )}
-                    {card.title === "Woodworking" && (
-                      <>
-                        <Box sx={{ position: "absolute", width: 210, height: 36, left: "50%", bottom: 58, transform: "translateX(-50%) rotate(-8deg)", border: `1px solid ${ink}`, bgcolor: "#f0dcc0" }} />
-                        <Box sx={{ position: "absolute", width: 180, height: 130, left: "50%", bottom: 86, transform: "translateX(-50%) rotate(5deg)", border: `1px solid ${ink}`, bgcolor: "#b7835d", backgroundImage: "linear-gradient(90deg, transparent 45%, rgba(23,32,29,.18) 46%, transparent 48%)", backgroundSize: "24px 100%" }} />
-                        <Box sx={{ position: "absolute", width: 56, height: 56, right: "13%", top: 58, transform: "rotate(18deg)", border: `1px solid ${ink}`, bgcolor: "#ece5d2" }} />
-                      </>
-                    )}
-                  </Box>
-                  <Box
-                    sx={{
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "space-between",
-                      position: "absolute",
-                      left: 0,
-                      right: 0,
-                      bottom: 0,
-                      height: 100,
-                      px: 2.5,
-                      borderTop: `1px solid ${ink}`,
-                      bgcolor: "#fbfaf7",
-                    }}
-                  >
-                    <Box>
-                      <Typography sx={{ mb: 0.5, color: "#737c77", fontSize: 11, fontWeight: 800, letterSpacing: "0.08em", textTransform: "uppercase" }}>
-                        {card.eyebrow}
-                      </Typography>
-                      <Typography component="h3" sx={{ fontFamily: "Georgia, serif", fontSize: 28, fontWeight: 400 }}>
-                        {card.title}
-                      </Typography>
-                    </Box>
-                    <Box sx={{ width: 38, height: 38, display: "grid", placeItems: "center", border: `1px solid ${ink}`, borderRadius: "50%", fontSize: 18 }}>
-                      ↗
-                    </Box>
-                  </Box>
-                </CardActionArea>
-              </Card>
+                Add to cart
+              </button>
+              {cart[panel] > 0 && (
+                <button className="link" onClick={() => open("cart")}>
+                  View cart ({cart[panel]} of this piece)
+                </button>
+              )}
+            </div>
+          </div>
+        ) : (
+          <div className="basket">
+            <h1>Your cart</h1>
+            {!items.length && (
+              <p>
+                Your cart is empty. Select a piece on the studio shelves to take
+                a closer look.
+              </p>
+            )}
+            {items.map(({ id, name, price, qty }) => (
+              <div className="row" key={id}>
+                <button onClick={() => open(id)}>
+                  <Image
+                    unoptimized
+                    width={70}
+                    height={70}
+                    src={shop.picture(id, 0)}
+                    alt={name}
+                  />
+                </button>
+                <div>
+                  <button onClick={() => open(id)}>{name}</button>
+                  <div className="qty">
+                    <button
+                      aria-label={"Decrease " + name}
+                      onClick={() => adjust(id, -1)}
+                    >
+                      −
+                    </button>
+                    {qty}
+                    <button
+                      aria-label={"Increase " + name}
+                      onClick={() => adjust(id, 1)}
+                    >
+                      +
+                    </button>
+                  </div>
+                </div>
+                <strong>${price * qty}</strong>
+              </div>
             ))}
-          </Box>
-        </Container>
-      </Box>
-    </Box>
+            {!!items.length && (
+              <section className="total">
+                Subtotal{" "}
+                <strong>
+                  ${items.reduce((sum, p) => sum + p.price * p.qty, 0)}
+                </strong>
+              </section>
+            )}
+            <button className="primary" onClick={() => open(null)}>
+              Back to studio
+            </button>
+          </div>
+        )}
+      </div>
+    </dialog>
   );
 }

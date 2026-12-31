@@ -325,7 +325,7 @@ export function exterior(scene: T.Scene) {
     }
     course(0, 0.28, cedar);
     course(0.26, 0.32, steel, 0.13);
-    course(0.46, 0.12, "#415959");
+    course(0.46, 0.12, "#62877a");
     for (let j = 1; j < 14; j++)
       box(
         x,
@@ -334,30 +334,70 @@ export function exterior(scene: T.Scene) {
         w,
         0.048,
         0.065,
-        "#263f42",
+        "#395c52",
       ).rotation.z = slope;
     for (const side of [-1, 1])
       box(x, y + 0.28, z + (side * d) / 2, w, 0.18, 0.14, ivory).rotation.z =
         slope;
   }
-  // Shallow butterfly roof with a recessed central valley.
-  for (const side of [-1, 1]) {
-    const w = side < 0 ? 8.3 : 12.4,
-      x = cx - 2.05 + (side * w) / 2;
-    roof(u, x, 10.83 + w * 0.069, cz, w + 0.09, 17.04, side * 0.138);
-    for (let i = 0; i < 12; i++) {
-      const h = 0.18 + (0.138 * w * (i + 0.5)) / 12;
-      u(
-        cx - 2.05 + (side * (i + 0.5) * w) / 12,
-        10.6 + h / 2,
-        cz,
-        w / 12 + 0.01,
-        h,
-        14.47,
-        bronze,
-      );
-    }
+  // Extrude the full butterfly section so both wings share a watertight valley.
+  const valley = cx - 2.05;
+  const slope = 0.138;
+  function profile(
+    points: number[][],
+    depth: number,
+    z: number,
+    color: string,
+  ) {
+    const shape = new T.Shape(points.map(([x, y]) => new T.Vector2(x, y)));
+    const panel: T.Mesh = u(valley, 0, z - depth / 2, 1, 1, 1, color);
+    panel.geometry = new T.ExtrudeGeometry(shape, {
+      depth,
+      bevelEnabled: false,
+    });
   }
+  function skin(
+    bottom: number,
+    top: number,
+    depth: number,
+    z: number,
+    color: string,
+  ) {
+    const left = -8.3,
+      right = 12.4;
+    const y = (x: number, h: number) => 10.83 + Math.abs(x) * slope + h;
+    profile(
+      [
+        [left, y(left, bottom)],
+        [0, y(0, bottom)],
+        [right, y(right, bottom)],
+        [right, y(right, top)],
+        [0, y(0, top)],
+        [left, y(left, top)],
+      ],
+      depth,
+      z,
+      color,
+    );
+  }
+  profile(
+    [
+      [-6.8, 10.52],
+      [10.9, 10.52],
+      [10.9, 10.72 + 10.9 * slope],
+      [0, 10.72],
+      [-6.8, 10.72 + 6.8 * slope],
+    ],
+    14.6,
+    cz,
+    bronze,
+  );
+  skin(-0.14, 0.12, 17.02, cz, cedar);
+  skin(0.12, 0.37, 17.06, cz, steel);
+  skin(0.37, 0.51, 17.08, cz, "#415959");
+  for (let i = 1; i < 14; i++)
+    skin(0.51, 0.56, 0.072, cz - 8.54 + (i * 17.08) / 14, "#263f42");
+  for (const side of [-1, 1]) skin(0.16, 0.29, 0.055, cz + side * 8.55, ivory);
   for (let k = 0; k < 18; k++)
     u(
       -10.77,
@@ -391,7 +431,7 @@ export function exterior(scene: T.Scene) {
   const highlight = new T.Group();
   scene.add(highlight);
   const gold = new T.MeshBasicMaterial({
-    color: "#ffe5a0",
+    color: "#f4b191",
     transparent: true,
     opacity: 0.97,
     depthTest: false,

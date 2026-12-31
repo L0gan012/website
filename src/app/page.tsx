@@ -25,7 +25,7 @@ function Icon({ path }: { path: string }) {
   );
 }
 
-type Panel = "kiln" | number | "cart" | "collection";
+type Panel = "merch" | "kiln" | number | "cart" | "collection";
 const minBrush = 4,
   maxBrush = 28;
 
@@ -58,6 +58,7 @@ export default function Home() {
       localStorage.setItem("kiln-cart-v1", JSON.stringify(next));
     } catch {}
   }
+  const upstairs = useRef<HTMLButtonElement>(null);
   const roomTip = useRef<HTMLDivElement>(null),
     canvas = useRef<HTMLCanvasElement>(null),
     label = useRef<HTMLButtonElement>(null),
@@ -74,6 +75,7 @@ export default function Home() {
     const scene = createStudio(
       canvas.current!,
       roomTip.current!,
+      upstairs.current!,
       label.current!,
       shelf.current!,
       kilnTip.current!,
@@ -141,21 +143,32 @@ export default function Home() {
         aria-label={house ? "House and garden" : rooms[room]}
       />
       <div className="room-tip" hidden ref={roomTip} />
+      <button
+        ref={upstairs}
+        className="upstairs"
+        hidden={!house}
+        onClick={() => go("bedroom")}
+      >
+        <Icon path="M3 19h6v-5h5V9h6V4M4 11l7-7M4 4h7v7" />
+        Bedroom
+      </button>
       <header>
-        <div className="brand">
-          <svg
-            width="46"
-            height="49"
-            viewBox="0 0 46 49"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="3"
-            strokeLinecap="round"
-          >
-            <path d="M13 5Q23 2 33 5M16 9C17 19 3 18 4 30Q5 40 15 44H31Q41 40 42 30C43 18 29 19 30 9Q23 11 16 9ZM5 26Q23 32 41 26M6 34Q23 39 40 34" />
-          </svg>
-          Kiln
-        </div>
+        <picture>
+          {!house && room === "bedroom" && (
+            <source
+              media="(max-aspect-ratio: 4/5)"
+              srcSet="/noodlin-wordmark-apricot.svg"
+            />
+          )}
+          <Image
+            className="brand"
+            src="/noodlin-wordmark.svg"
+            alt="Noodlin"
+            width={1000}
+            height={272}
+            unoptimized
+          />
+        </picture>
         <button
           className="cart"
           aria-label={`Cart, ${count} items`}
@@ -248,6 +261,16 @@ export default function Home() {
             <Icon path="M2 11 12 3l10 8M5 9v12h14V9M10 21v-7h4v7" />
             House view
           </button>
+          {!house && room === "bedroom" && (
+            <button className="machine-control" onClick={() => open("merch")}>
+              Shop the closet ↗
+            </button>
+          )}
+          {!house && room === "lounge" && (
+            <button className="stairs" onClick={() => go("bedroom")}>
+              ↑ Bedroom
+            </button>
+          )}
           {!house && room === "lounge" && (
             <button className="machine-control" onClick={() => go("pottery")}>
               Pottery shed ↗
@@ -346,8 +369,14 @@ export default function Home() {
               Drag to rotate 360°. Select a door or use the arrows to move next
               door. Choose House view to see the property and enter any room.
             </p>
-            {house || room === "lounge" || room === "kitchen" ? (
+            {room === "bedroom" ? (
               <p>
+                Select a piece in the open closet or choose Shop the closet to
+                browse Noodlin merch.
+              </p>
+            ) : house || room === "lounge" || room === "kitchen" ? (
+              <p>
+                Select the spiral stairs in the living room to shop the closet.
                 The kitchen connects the garage to the living room. The living
                 room leads to the office, and its garden door leads to the
                 pottery shed.
@@ -405,16 +434,21 @@ function Shop({
   const items = shop.products.flatMap((p, id) =>
     cart[id] ? [{ ...p, id, qty: cart[id] }] : [],
   );
-  const names = ["Front", "Angled", "Overhead"];
+
   const product = typeof panel === "number" ? shop.products[panel] : null;
+  const names = product?.merch
+    ? ["Front", "Left", "Right"]
+    : ["Front", "Angled", "Overhead"];
+  const merch = panel === "merch" || product?.merch === true;
+  const title = merch ? "Shop the closet" : "Shop the shelves";
   return (
     <dialog
       ref={dialog}
       aria-label={
         panel === "kiln"
           ? "Coming soon"
-          : panel === "collection"
-            ? "Shop"
+          : panel === "collection" || panel === "merch"
+            ? title
             : (product?.name ?? "Your cart")
       }
       onCancel={() => open(null)}
@@ -430,23 +464,26 @@ function Shop({
           <div className="coming-soon">
             <h1>Coming soon</h1>
           </div>
-        ) : panel === "collection" ? (
+        ) : panel === "collection" || panel === "merch" ? (
           <div className="collection">
-            <h1>Shop the shelves</h1>
-            <div className="pieces">
-              {shop.products.map(({ name, price }, id) => (
-                <button key={id} onClick={() => open(id)}>
-                  <Image
-                    unoptimized
-                    width={200}
-                    height={200}
-                    alt=""
-                    src={shop.picture(id, 0)}
-                  />
-                  {name}
-                  <span>${price}</span>
-                </button>
-              ))}
+            <h1>{title}</h1>
+            <div className={merch ? "pieces merch" : "pieces"}>
+              {shop.products.map(
+                ({ name, price, merch: item }, id) =>
+                  !!item === merch && (
+                    <button key={id} onClick={() => open(id)}>
+                      <Image
+                        unoptimized
+                        width={200}
+                        height={200}
+                        alt=""
+                        src={shop.picture(id, 0)}
+                      />
+                      {name}
+                      <span>${price}</span>
+                    </button>
+                  ),
+              )}
             </div>
           </div>
         ) : product && typeof panel === "number" ? (
@@ -479,8 +516,11 @@ function Shop({
               </div>
             </div>
             <div className="info">
-              <button className="back" onClick={() => open("collection")}>
-                ← Shop the shelves
+              <button
+                className="back"
+                onClick={() => open(merch ? "merch" : "collection")}
+              >
+                ← {title}
               </button>
               <h1>{product.name}</h1>
               <strong>${product.price}</strong>
@@ -506,8 +546,8 @@ function Shop({
             <h1>Your cart</h1>
             {!items.length && (
               <p>
-                Your cart is empty. Select a piece on the studio shelves to take
-                a closer look.
+                Your cart is empty. Browse the pottery shelves or the bedroom
+                closet to find something you like.
               </p>
             )}
             {items.map(({ id, name, price, qty }) => (

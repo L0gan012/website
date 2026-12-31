@@ -1,5 +1,7 @@
+import { staircase, landing, upperFloor as level } from "./staircase";
+import { bedroom } from "./bedroom";
 import { exterior } from "./exterior";
-import { signs, door, depthOf, layout, order } from "./doors";
+import { signFont, signs, door, depthOf, layout, order } from "./doors";
 import { kitchen, livingRoom, workshop, type Room } from "./workshops";
 import { upcoming } from "./upcoming";
 import { windowSky, updateDaylight } from "./daylight";
@@ -41,6 +43,7 @@ export type Design = typeof initial;
 export function studio(
   canvas: HTMLCanvasElement,
   roomTip: HTMLDivElement,
+  upstairs: HTMLButtonElement,
   label: HTMLElement,
   shelf: HTMLElement,
   kilnTip: HTMLElement,
@@ -63,7 +66,7 @@ export function studio(
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   const scene = new T.Scene(),
     camera = new T.PerspectiveCamera(43, 1, 0.05, 400);
-  scene.background = new T.Color("#f5cca0");
+  scene.background = new T.Color("#f4b191");
   const wood = "#83472a",
     edge = "#6d3926",
     oak = "#b77340",
@@ -347,6 +350,7 @@ export function studio(
   const potteryStart = scene.children.length;
   pot(-4.19, 1.12, -3.52, 0.4, 0.22, teal);
   const products: {
+    merch?: boolean;
     parts: T.Mesh[];
     name: string;
     price: number;
@@ -488,9 +492,9 @@ export function studio(
   );
   const floorStart = scene.children.length;
   // Rug and wheel
-  cyl(0, 0.021, 0.39, 2.62, 0.04, "#ad4933", 2.62, 96);
+  cyl(0, 0.021, 0.39, 2.62, 0.04, "#69344d", 2.62, 96);
   for (const r of [1.81, 1.88, 2.02, 2.41, 2.49])
-    ring(0, 0.04, 0.39, r, 0.018, "#f4bb7d");
+    ring(0, 0.04, 0.39, r, 0.018, "#fcf3f0");
   for (let i = 0; i < 64; i++) {
     const a = (i * Math.PI) / 32;
     box(
@@ -500,7 +504,7 @@ export function studio(
       0.087,
       0.01,
       0.19,
-      "#e89f60",
+      "#f4b191",
       0,
     ).rotation.y = a + 0.4;
   }
@@ -713,16 +717,36 @@ export function studio(
   pottery.push(...scene.children.slice(floorStart));
   const spaces = new Map<Room, ReturnType<typeof workshop>>();
 
-  const house = order.map((id) => {
+  const logo = new T.TextureLoader().load("/noodlin-wordmark.svg", () => {
+    dirty = true;
+    cache.clear();
+  });
+  logo.colorSpace = T.SRGBColorSpace;
+  const stairs = staircase();
+  scene.add(stairs.group);
+  const bedroomTrim = new T.Group();
+  const house = ([...order, "bedroom"] as Room[]).map((id) => {
+    const sleeping = id === "bedroom";
     const root = new T.Group(),
       front = new T.Group(),
       rear = id === "pottery" ? back : new T.Group(),
       fittings = new T.Group();
-    root.position.set(layout[id], 0, depthOf[id]);
+    root.position.set(layout[id], sleeping ? level : 0, depthOf[id]);
     root.userData.room = id;
     scene.add(root);
     if (id === "pottery") fittings.add(...pottery);
-    else if (id === "lounge" || id === "kitchen") {
+    else if (id === "bedroom") {
+      const index = scene.children.length;
+      for (const product of bedroom(
+        scene,
+        { box, cyl, mesh, plant, shadow },
+        logo,
+      )) {
+        for (const part of product.parts) targets.set(part, products.length);
+        products.push(product);
+      }
+      fittings.add(...scene.children.slice(index));
+    } else if (id === "lounge" || id === "kitchen") {
       const index = scene.children.length;
       (id === "kitchen" ? kitchen : livingRoom)({
         box,
@@ -740,13 +764,14 @@ export function studio(
     }
     // Cut away the wall-mounted pieces along with the plaster.
     for (const part of fittings.children.slice())
-      if (part.position.z < -3.05) rear.add(part);
+      if (part.position.z < (sleeping ? -2.14 : -3.05)) rear.add(part);
     root.add(fittings, rear, front);
     const garage = id === "wood",
       shed = id === "pottery";
     const lounge = id === "lounge";
-    const paint =
-      id === "kitchen"
+    const paint = sleeping
+      ? "#eec698"
+      : id === "kitchen"
         ? "#efd7b0"
         : lounge
           ? "#eed6ae"
@@ -764,7 +789,36 @@ export function studio(
     if (shed) root.add(pendants);
     else {
       const mark = scene.children.length;
-      if (lounge) {
+      if (sleeping) {
+        // Continue the floor and ceiling to the portrait camera's cutaway edge.
+        for (let i = 0; i < 18; i++) {
+          const x = (i - 8.5) * 0.7;
+          const board = box(
+            x,
+            5.94,
+            7,
+            0.697,
+            0.27,
+            22.6,
+            i % 3 === 0 ? "#99623f" : "#b07349",
+            0,
+          );
+          const floor = box(
+            x,
+            -0.055,
+            11.8,
+            0.697,
+            0.11,
+            13,
+            i % 2 ? "#996040" : "#a06549",
+            0,
+          );
+          board.castShadow = false;
+          bedroomTrim.add(board, floor);
+        }
+        root.add(bedroomTrim);
+        box(0, 2.9, -4.15, 12.6, 5.8, 0.3, paint);
+      } else if (lounge) {
         for (const sign of [-1, 1])
           box(sign * 3.75, 2.9, -4.15, 5.1, 5.8, 0.3, paint);
         box(0, 4.85, -4.15, 2.4, 1.9, 0.3, paint);
@@ -788,7 +842,11 @@ export function studio(
           }
         }
       } else {
-        for (const x of id === "lab" ? [-2.12, 3.68] : [-3.68, 3.68]) {
+        for (const x of sleeping
+          ? [-5.07]
+          : id === "lab"
+            ? [-2.12, 3.68]
+            : [-3.68, 3.68]) {
           const y = x < 0 ? 4.42 : 4.72;
           cyl(x, (y + 5.93) / 2, -0.97, 0.021, 5.93 - y, dark);
           cyl(x, y + 0.21, -0.97, 0.107, 0.28, "#d8a75c");
@@ -799,7 +857,19 @@ export function studio(
       root.add(...scene.children.slice(mark));
     }
     const start = scene.children.length;
-    box(0, -0.2, 0.5, 12.6, 0.32, 9.6, edge);
+    if (sleeping) {
+      const { x, z, half } = landing;
+      const left = x - half,
+        right = x + half;
+      for (const [a, b, c, d] of [
+        [-6.3, left, -4.3, 5.3],
+        [right, 6.3, -4.3, 5.3],
+        [left, right, -4.3, z - half],
+        [left, right, z + half, 5.3],
+      ]) {
+        box((a + b) / 2, -0.2, (c + d) / 2, b - a, 0.32, d - c, edge, 0);
+      }
+    } else box(0, -0.2, 0.5, 12.6, 0.32, 9.6, edge);
     if (garage) {
       for (let x = -2; x <= 2; x++)
         for (let z = -1; z <= 1; z++)
@@ -817,12 +887,20 @@ export function studio(
     } else
       for (let j = 0; j < 18; j++) {
         const split = ((j % 3) - 1) * 1.7;
-        for (const [a, b] of [
-          [-4.3, split],
-          [split, 5.3],
-        ])
+        const x = (j - 8.5) * 0.7;
+        const intervals =
+          sleeping && Math.abs(x - landing.x) < landing.half
+            ? [
+                [-4.3, landing.z - landing.half],
+                [landing.z + landing.half, 5.3],
+              ]
+            : [
+                [-4.3, split],
+                [split, 5.3],
+              ];
+        for (const [a, b] of intervals)
           box(
-            (j - 8.5) * 0.7,
+            x,
             -0.055,
             (a + b) / 2,
             0.698,
@@ -852,6 +930,8 @@ export function studio(
       for (const side of [-1, 1])
         box(side * 5.75, 2.9, 5.1, 1.1, 5.8, 0.27, dark);
       box(0, 5.56, 5.1, 10.6, 0.47, 0.28, dark);
+    } else if (sleeping) {
+      glazedWall(5.15, -6.3, 6.3, 0, 3, 8, 3.21, 5, paint);
     } else if (lounge || id === "kitchen") {
       box(-5.75, 2.9, 5.15, 1.1, 5.8, 0.3, paint);
       box(1.75, 2.9, 5.15, 9.1, 5.8, 0.3, paint);
@@ -895,7 +975,7 @@ export function studio(
           ]
         : [[-4.3, 5.3]];
       for (const [a, b] of spans) {
-        if (shed || side === (layout[id] === 0 ? 1 : -1))
+        if (sleeping || shed || side === (layout[id] === 0 ? 1 : -1))
           glazedWall(
             side * 6.15,
             a,
@@ -1002,6 +1082,9 @@ export function studio(
     centerZ = 13.5;
   camera.layers.enable(1);
   const showExterior = exterior(scene);
+  let floorY = 0,
+    fromY = 0,
+    sunY = 7;
   let focusZ = centerZ,
     fromZ = 0,
     sunZ = 2;
@@ -1091,6 +1174,7 @@ export function studio(
     });
     const first = ray.intersectObjects(meshes, false)[0];
     if (!first) return overview ? showExterior.over(ray.ray) : undefined;
+    if (first.object.parent === stairs.group) return "stairs";
     let node: T.Object3D | null = first.object;
     while (node && !node.userData.room) node = node.parent;
     const picked: Room | undefined = node?.userData.room;
@@ -1113,6 +1197,7 @@ export function studio(
   function highlight(target?: Target) {
     if (hovered === target) return;
     function tint(id: Target, color: number) {
+      if (id === "stairs") stairs.hover(color !== 0);
       if (typeof id === "object") id.hover(color !== 0);
       if (typeof id !== "number") return;
       const parts = products[id].parts;
@@ -1236,7 +1321,9 @@ export function studio(
     if (e.pointerId !== drag?.pointerId) return;
     if (drag && !moved && !editing) {
       const target = hit(e);
-      if (typeof target === "object") {
+      if (target === "stairs")
+        go(currentRoom === "bedroom" && !overview ? "lounge" : "bedroom");
+      else if (typeof target === "object") {
         opening = target;
         go(target.destination);
       } else if (
@@ -1281,6 +1368,7 @@ export function studio(
     if (minute !== stamp) {
       minute = stamp;
       updateDaylight(new Date(), sky, ambient, sun, warm, lamps);
+      sunY = sun.position.y;
       sunZ = sun.position.z;
       dirty = true;
     }
@@ -1327,6 +1415,11 @@ export function studio(
       }
       const progress = opening ? Math.max(0, (travel - 0.18) / 0.82) : travel;
       const ease = T.MathUtils.smootherstep(progress, 0, 1);
+      floorY = T.MathUtils.lerp(
+        fromY,
+        !overview && currentRoom === "bedroom" ? level : 0,
+        ease,
+      );
       focus = T.MathUtils.lerp(
         from,
         overview ? centerX : layout[currentRoom],
@@ -1355,8 +1448,16 @@ export function studio(
     dirty = false;
     const portrait = camera.aspect < 0.85,
       compact = innerWidth <= 760;
+    const upstairsView = floorY / level;
+    const narrow =
+      T.MathUtils.smoothstep(1 / camera.aspect, 1.1, 1.9) * upstairsView;
+    const framing = T.MathUtils.lerp(
+      portrait ? 10.4 : 9,
+      Math.max(10.4, 9.2 / camera.aspect - 2.4),
+      narrow,
+    );
     const dist = T.MathUtils.lerp(
-      (portrait ? 10.4 : 9) * zoom,
+      framing * zoom,
       compact ? 5.65 : Math.max(3.59, (2.7 * innerHeight) / (innerWidth - 350)),
       t,
     );
@@ -1368,16 +1469,28 @@ export function studio(
       delta * lift +
       (Math.abs(delta) < 1.2 ? 0.28 : 0) * Math.sin(Math.PI * lift);
     const arc =
-      overview || fromLift || travel === 1 ? 0 : Math.sin(Math.PI * travel);
+      overview || fromLift || travel === 1 || floorY > 0
+        ? 0
+        : Math.sin(Math.PI * travel);
     const span =
       Math.max(71, (portrait ? 52 : 65) / camera.aspect) * orbit.zoom;
     fill.intensity = lift * 1.36;
-    (scene.background as T.Color)
-      .set("#f5cca0")
-      .lerp(new T.Color("#423136"), lift);
     canvas.classList.toggle("reversed", Math.cos(a) < -0.01);
 
-    const targetY = T.MathUtils.lerp(1.73, 1.305 + height * 0.51, t);
+    const livingFraming =
+      Math.max(
+        0,
+        1 - Math.hypot(focus - layout.lounge, focusZ - depthOf.lounge) / 3,
+      ) *
+      (1 - upstairsView) *
+      T.MathUtils.smoothstep(1 / camera.aspect, 1.1, 1.9);
+    const aimX =
+      focus + (1.84 * narrow + 1.48 * livingFraming) * Math.max(0, Math.cos(a));
+    const targetY = T.MathUtils.lerp(
+      1.73 + 0.32 * upstairsView,
+      1.305 + height * 0.51,
+      t,
+    );
     const rise =
       T.MathUtils.lerp(5.1 + pitch, 2.91 + pitch * 0.34, t) - targetY;
     const angle =
@@ -1386,14 +1499,27 @@ export function studio(
     const distance = Math.hypot(dist, rise);
     const range = distance * Math.pow(span / distance, lift);
     const radius = range * Math.cos(angle) + arc * 3;
+    const climbing =
+      !overview &&
+      !fromLift &&
+      travel < 1 &&
+      (fromY > 0 || currentRoom === "bedroom");
+    const bend = climbing ? Math.sin((Math.PI * floorY) / level) : 0;
     camera.position.set(
-      focus + radius * Math.sin(a),
-      targetY + range * Math.sin(angle) + arc * 9,
+      aimX + bend * 2.4 + radius * Math.sin(a),
+      floorY + targetY + range * Math.sin(angle) + arc * 9,
       focusZ + radius * Math.cos(a) + wz * t,
     );
-    camera.lookAt(focus, targetY, focusZ + wz * t);
+    camera.lookAt(aimX + 3 * bend, floorY + targetY, focusZ + wz * t);
+    bedroomTrim.visible =
+      narrow > 0.25 && Math.cos(a) > 0.87 && camera.position.y < level + 5.8;
     dome.visible = lift < 0.46;
     const wide = lift > 0.43 || arc > 0.4;
+    stairs.group.visible =
+      wide ||
+      currentRoom === "lounge" ||
+      currentRoom === "bedroom" ||
+      floorY > 0;
     for (const tree of trees) {
       const trunk = tree.children[0].position;
       tree.visible =
@@ -1405,7 +1531,12 @@ export function studio(
       const dx = layout[id] - focus,
         dz = depthOf[id] - focusZ;
       root.visible =
-        wide || id === currentRoom || dx * Math.sin(a) + dz * Math.cos(a) < 3;
+        id === "bedroom"
+          ? floorY > level * 0.54
+          : floorY < level * 0.9 &&
+            (wide ||
+              id === currentRoom ||
+              dx * Math.sin(a) + dz * Math.cos(a) < 3);
       front.visible = wide
         ? id === "lounge" || id === "kitchen" || Math.cos(a) < 0
         : camera.position.z - depthOf[id] < 4.9;
@@ -1420,14 +1551,16 @@ export function studio(
           : sign * (camera.position.x - layout[id]) < 6.1;
       });
     }
+    sun.position.y = sunY + floorY;
+    sun.target.position.y = floorY;
     sun.position.z = focusZ + sunZ;
     sun.target.position.z = focusZ;
     warm.position.z = focusZ - 2.61;
     for (const lamp of lamps) {
       lamp.position.z = focusZ - 1.29;
-      lamp.position.y = (lamp === lamps[0] ? 3.72 : 4.12) + lift * 6;
+      lamp.position.y = floorY + (lamp === lamps[0] ? 3.72 : 4.12) + lift * 6;
     }
-    warm.position.y = 3 + lift * 6;
+    warm.position.y = floorY + 3 + lift * 6;
     sun.position.x = focus - 4;
     sun.target.position.x = focus;
     warm.position.x = focus - 3.6;
@@ -1447,6 +1580,17 @@ export function studio(
       innerHeight,
     );
     camera.updateMatrixWorld();
+    const pin = new T.Vector3(-3.7, 13.4, 19.1).project(camera);
+    upstairs.style.left =
+      T.MathUtils.clamp(((1 + pin.x) * innerWidth) / 2, 83, innerWidth - 83) +
+      "px";
+    upstairs.style.top =
+      T.MathUtils.clamp(
+        ((1 - pin.y) * innerHeight) / 2 - 22,
+        119,
+        innerHeight - 92,
+      ) + "px";
+    upstairs.style.visibility = overview && travel === 1 ? "visible" : "hidden";
     if (overview && travel === 1 && pointer && !drag) highlight(hit(pointer));
     const room =
       overview &&
@@ -1459,24 +1603,30 @@ export function studio(
       showExterior.update(
         lift,
         room,
-        hovered === "houseRoof" || hovered === "shedRoof"
-          ? hovered
-          : room === "pottery" && pointer
-            ? showExterior.over(ray.ray)
-            : undefined,
+        hovered === "stairs"
+          ? "houseRoof"
+          : hovered === "houseRoof" || hovered === "shedRoof"
+            ? hovered
+            : room === "pottery" && pointer
+              ? showExterior.over(ray.ray)
+              : undefined,
         dt,
         reduced.matches,
       )
     )
       dirty = true;
-    roomTip.hidden = !room;
-    if (room) {
-      const spot = new T.Vector3(
-        layout[room],
-        2.6,
-        depthOf[room] + 0.5,
+    roomTip.hidden = !room && hovered !== "stairs";
+    if (room || hovered === "stairs") {
+      const spot = (
+        room
+          ? new T.Vector3(layout[room], 2.6, depthOf[room] + 0.5)
+          : stairs.group.position.clone().setY(floorY + 1.5)
       ).project(camera);
-      roomTip.textContent = signs[room];
+      roomTip.textContent = room
+        ? signs[room]
+        : currentRoom === "bedroom" && !overview
+          ? "↓ Living room"
+          : "↑ Bedroom";
       roomTip.style.left =
         T.MathUtils.clamp(
           ((1 + spot.x) * innerWidth) / 2,
@@ -1502,7 +1652,8 @@ export function studio(
     // When zooming in, keep the header shortcut clear of the upper row.
     const overlaps =
       docked &&
-      products.some(({ parts, h, r }) => {
+      products.some(({ parts, h, r, merch }) => {
+        if (merch) return false;
         const top = parts[0].position.clone();
         top.y += h;
         const radius =
@@ -1534,6 +1685,18 @@ export function studio(
         : "visible";
     renderer.render(scene, camera);
   }
+  // Canvas textures need repainting after the local heading font loads.
+  let disposed = false;
+  void document.fonts
+    .load(signFont())
+    .then(() => {
+      if (disposed) return;
+      for (const entry of doors) entry.label(entry.destination);
+      dirty = true;
+    })
+    .catch(() => {
+      /* Keep the initial fallback if loading fails. */
+    });
   renderer.setAnimationLoop(draw);
   let photo: T.WebGLRenderer | undefined;
   const gallery = new T.Scene(),
@@ -1545,7 +1708,7 @@ export function studio(
     const code = id + "-" + view;
     if (cache.has(code)) return cache.get(code)!;
     const { parts, h, r } = products[id];
-    const src = renderPhoto(parts, h, r, view);
+    const src = renderPhoto(parts, h, r, view, false, 0, products[id].merch);
     cache.set(code, src);
     return src;
   }
@@ -1586,29 +1749,53 @@ export function studio(
     view: number,
     custom = false,
     offset = 0,
+    merch = false,
   ) {
     if (!photo) {
       photo = new T.WebGLRenderer({ alpha: true, antialias: true });
       photo.setSize(640, 640);
     }
-    gallery.background = custom ? new T.Color("#f5e4cd") : null;
+    gallery.background = custom ? new T.Color("#fcf3f0") : null;
     const model = new T.Group();
     for (const part of parts) {
       const copy = part.clone();
+      if (merch && part.material instanceof T.MeshStandardMaterial) {
+        const material = part.material.clone();
+        material.emissive.setHex(0);
+        copy.material = material;
+      }
       copy.position.sub(parts[0].position);
       copy.position.y -= h / 2;
       model.add(copy);
+    }
+    if (merch) {
+      const center = new T.Box3()
+        .setFromObject(model)
+        .getCenter(new T.Vector3());
+      for (const child of model.children) child.position.sub(center);
+      model.rotation.y = [0, -0.61, 0.9][view];
     }
     model.position.x = offset;
     gallery.add(model);
     const size = Math.max(h, r * 2.15) * 0.69;
     const lens = new T.OrthographicCamera(-size, size, size, -size, 0.01, 12);
-    const angle = custom ? (h < 0.35 ? 0.65 : 0.27) : [0.16, 0.83, 1.56][view];
+    const angle = merch
+      ? [0.035, 0.25, 0.41][view]
+      : custom
+        ? h < 0.35
+          ? 0.65
+          : 0.27
+        : [0.16, 0.83, 1.56][view];
     lens.position.set(0, 4 * Math.sin(angle), 4 * Math.cos(angle));
     lens.lookAt(0, 0, 0);
     photo.render(gallery, lens);
     const src = photo.domElement.toDataURL();
     gallery.remove(model);
+    if (merch)
+      model.children.forEach((child, i) => {
+        if (child instanceof T.Mesh && child.material !== parts[i].material)
+          child.material.dispose();
+      });
 
     return src;
   }
@@ -1627,11 +1814,15 @@ export function studio(
         opening.open(0);
         opening = undefined;
       }
-      if (overview && !whole) {
+      if (
+        (overview || room === "bedroom" || currentRoom === "bedroom") &&
+        !whole
+      ) {
         yaw = 0;
         desired.azimuth = orbit.azimuth;
       }
       from = focus;
+      fromY = floorY;
       fromZ = focusZ;
       fromLift = lift;
       travel = 0;
@@ -1639,6 +1830,7 @@ export function studio(
       currentRoom = room;
       if (reduced.matches) {
         opening = undefined;
+        floorY = !whole && room === "bedroom" ? level : 0;
         focusZ = whole ? centerZ : depthOf[room];
         focus = whole ? centerX : layout[room];
         lift = Number(whole);
@@ -1688,6 +1880,7 @@ export function studio(
       dirty = true;
     },
     dispose() {
+      disposed = true;
       canvas.removeEventListener("wheel", resizeBrush);
       window.removeEventListener("resize", resize);
       renderer.setAnimationLoop(null);
@@ -1698,6 +1891,7 @@ export function studio(
         }
       });
       for (const entry of doors) entry.dispose();
+      logo.dispose();
       shade.map?.dispose();
       sun.shadow.dispose();
       photo?.dispose();

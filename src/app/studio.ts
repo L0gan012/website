@@ -725,6 +725,52 @@ export function studio(
   logo.colorSpace = T.SRGBColorSpace;
   const stairs = staircase();
   scene.add(stairs.group);
+  // Downward-facing boards extend past the cutaway walls so the orbiting
+  // camera can look up without seeing sky or being blocked from above.
+  const timber = ["#b57950", "#be8257", "#b97c52", "#b4774e"].map(
+    (color) => new T.Color(color),
+  );
+  const board = new T.Object3D();
+  board.rotation.x = Math.PI / 2;
+  const columns = 120;
+  // Each column has a board per floor and may split at the stairwell.
+  const ceilings = new T.InstancedMesh(
+    new T.PlaneGeometry(1, 1),
+    new T.MeshStandardMaterial({
+      emissive: "#b57950",
+      emissiveIntensity: 0.32,
+      roughness: 0.85,
+    }),
+    columns * 3,
+  );
+  ceilings.count = 0;
+  ceilings.layers.set(1);
+  scene.add(ceilings);
+  const stairX = layout.bedroom + landing.x;
+  const stairZ = depthOf.bedroom + landing.z;
+  function ceilingBoard(
+    x: number,
+    y: number,
+    near: number,
+    far: number,
+    color: T.Color,
+  ) {
+    board.scale.set(0.7, far - near, 1);
+    board.position.set(x, y, (near + far) / 2);
+    board.updateMatrix();
+    ceilings.setMatrixAt(ceilings.count, board.matrix);
+    ceilings.setColorAt(ceilings.count, color);
+    ceilings.count++;
+  }
+  for (let i = -columns / 2; i < columns / 2; i++) {
+    const x = stairX + (i + 0.5) * 0.7;
+    const color = timber[Math.abs(i) % timber.length];
+    if (Math.abs(x - stairX) < landing.half) {
+      ceilingBoard(x, 5.8, -36, stairZ - landing.half, color);
+      ceilingBoard(x, 5.8, stairZ + landing.half, 60, color);
+    } else ceilingBoard(x, 5.8, -36, 60, color);
+    ceilingBoard(x, level + 5.8, -36, 60, color);
+  }
   const bedroomTrim = new T.Group();
   const house = ([...order, "bedroom"] as Room[]).map((id) => {
     const sleeping = id === "bedroom";
@@ -791,19 +837,9 @@ export function studio(
     else {
       const mark = scene.children.length;
       if (sleeping) {
-        // Continue the floor and ceiling to the portrait camera's cutaway edge.
+        // Continue the floor to the portrait camera's cutaway edge.
         for (let i = 0; i < 18; i++) {
           const x = (i - 8.5) * 0.7;
-          const board = box(
-            x,
-            5.94,
-            7,
-            0.697,
-            0.27,
-            22.6,
-            i % 3 === 0 ? "#99623f" : "#b07349",
-            0,
-          );
           const floor = box(
             x,
             -0.055,
@@ -814,8 +850,7 @@ export function studio(
             i % 2 ? "#996040" : "#a06549",
             0,
           );
-          board.castShadow = false;
-          bedroomTrim.add(board, floor);
+          bedroomTrim.add(floor);
         }
         root.add(bedroomTrim);
         box(0, 2.9, -4.15, 12.6, 5.8, 0.3, paint);
@@ -1514,6 +1549,7 @@ export function studio(
     camera.lookAt(aimX + 3 * bend, floorY + targetY, focusZ + wz * t);
     bedroomTrim.visible =
       narrow > 0.25 && Math.cos(a) > 0.87 && camera.position.y < level + 5.8;
+    ceilings.visible = lift < 0.01 && arc < 0.01;
     dome.visible = lift < 0.46;
     const wide = lift > 0.43 || arc > 0.4;
     stairs.group.visible =
@@ -1896,6 +1932,7 @@ export function studio(
       shade.map?.dispose();
       sun.shadow.dispose();
       photo?.dispose();
+      ceilings.dispose();
       renderer.dispose();
     },
   };

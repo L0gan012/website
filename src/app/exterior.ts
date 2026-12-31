@@ -54,12 +54,41 @@ export function exterior(scene: T.Scene) {
       group.add(part);
       return part;
     }
+    // Resolve the nearest surface before blending the shell. Otherwise the
+    // transparent pass sorts entire panels by center, exposing hidden layers.
+    const depthPass = new T.Group();
+    function prepareFade() {
+      const depth = new T.MeshBasicMaterial({
+        transparent: true,
+        colorWrite: false,
+        depthWrite: true,
+      });
+      for (const part of group.children) {
+        if (!(part instanceof T.Mesh)) continue;
+        if (part.material.userData.glass) {
+          part.renderOrder = 3;
+          continue;
+        }
+        const mask = new T.Mesh(part.geometry, depth);
+        mask.position.copy(part.position);
+        mask.quaternion.copy(part.quaternion);
+        mask.scale.copy(part.scale);
+        mask.layers.set(1);
+        mask.raycast = () => {};
+        mask.renderOrder = 1;
+        depthPass.add(mask);
+        part.renderOrder = 2;
+      }
+      depthPass.visible = false;
+      group.add(depthPass);
+    }
     let opacity = 1;
     function fade(goal: number, dt: number, instant: boolean) {
       const prev = opacity;
       opacity = instant ? goal : T.MathUtils.damp(prev, goal, 13, dt);
       if (Math.abs(goal - opacity) < 0.006) opacity = goal;
       group.visible = opacity > 0;
+      depthPass.visible = opacity > 0 && opacity < 1;
       if (prev !== opacity)
         for (const m of mats.values()) {
           const translucent = opacity < 1 || !!m.userData.glass;
@@ -72,7 +101,7 @@ export function exterior(scene: T.Scene) {
         }
       return opacity !== goal;
     }
-    return { group, box, fade };
+    return { group, box, fade, prepareFade };
   }
   const ground = section(),
     upper = section(),
@@ -428,6 +457,8 @@ export function exterior(scene: T.Scene) {
   }
   roof(shedRoof.box, 0, 6.29, 0.5, 14.09, 11.04, -0.068);
   shedRoof.box(0, 5.95, 0.5, 12.62, 0.49, 9.61, bronze);
+  upper.prepareFade();
+  shedRoof.prepareFade();
   const highlight = new T.Group();
   scene.add(highlight);
   const gold = new T.MeshBasicMaterial({

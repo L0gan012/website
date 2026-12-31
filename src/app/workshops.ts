@@ -1,6 +1,7 @@
 import * as T from "three";
 
 export const rooms = {
+  bedroom: "Bedroom",
   kitchen: "Kitchen",
   lounge: "Living room",
   pottery: "Pottery shed",
@@ -9,7 +10,7 @@ export const rooms = {
 };
 export type Room = keyof typeof rooms;
 type Paint = string | T.Material;
-type Tools = {
+export type Tools = {
   box: (
     x: number,
     y: number,
@@ -149,21 +150,9 @@ export function livingRoom({ box, cyl, plant, shadow }: Tools) {
           );
         }
       }
-      cyl(x, 0.055, 0.57, 1.93, 0.09, "#d59948");
-      cyl(x, 0.109, 0.57, 1.76, 0.02, "#efc584");
-      const fabric = "#b54f31";
-      for (const a of [-1, 1])
-        for (const b of [-1, 1])
-          taperedLeg(cyl, x + a * 0.72, 0.32 + b * 0.67, 0.61, a, b);
-      box(x, 0.63, 0.31, 2.02, 0.16, 1.87, walnut, 0.06);
-      box(x, 0.82, 0.31, 1.96, 0.33, 1.83, fabric, 0.14);
-      box(x, 1.1, 0.38, 1.57, 0.32, 1.54, "#dc794d", 0.16);
-      box(x, 1.57, -0.45, 1.96, 1.86, 0.43, fabric, 0.19).rotation.x = -0.21;
-      for (const d of [-1, 1]) {
-        box(x + d * 0.95, 1.39, 0.26, 0.21, 0.128, 1.66, walnut, 0.051);
-        box(x + d * 0.95, 1, 0.87, 0.125, 0.78, 0.13, walnut).rotation.x = 0.28;
-      }
-      box(x, 1.62, -0.02, 1.12, 0.84, 0.37, linen, 0.15).rotation.z = -0.18;
+      // Leave a walking route around the spiral stair.
+      cyl(x, 0.045, 2, 1.65, 0.08, "#d59948");
+      cyl(x, 0.092, 2, 1.51, 0.02, "#efc584");
       cyl(4.97, 0.11, -1.37, 0.41, 0.2, walnut);
       cyl(4.97, 1.55, -1.37, 0.04, 3, walnut);
       cyl(4.97, 3.01, -1.37, 0.44, 0.78, linen, 0.74);

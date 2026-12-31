@@ -2,6 +2,7 @@ import * as T from "three";
 import type { Room } from "./workshops";
 
 export const layout = {
+  bedroom: -1.4,
   wood: -12.6,
   lounge: 0,
   lab: 0,
@@ -9,6 +10,7 @@ export const layout = {
   pottery: 0,
 };
 export const depthOf = {
+  bedroom: 16.2,
   pottery: 0,
   wood: 24.6,
   lab: 24.6,
@@ -17,6 +19,7 @@ export const depthOf = {
 };
 export const order = ["wood", "kitchen", "lounge", "lab", "pottery"] as const;
 export const paths: Record<Room, [Room | null, Room | null]> = {
+  bedroom: ["lounge", null],
   pottery: [null, "lounge"],
   wood: [null, "kitchen"],
   kitchen: ["wood", "lounge"],
@@ -24,12 +27,20 @@ export const paths: Record<Room, [Room | null, Room | null]> = {
   lounge: ["kitchen", "lab"],
 };
 export const signs = {
+  bedroom: "Bedroom",
   lounge: "Living room",
   kitchen: "Kitchen",
   pottery: "Pottery shed",
   wood: "Garage",
   lab: "Office",
 };
+
+export function signFont() {
+  const family = getComputedStyle(document.documentElement).getPropertyValue(
+    "--noodlin-font-heading",
+  );
+  return "600 54px " + (family.trim() || "sans-serif");
+}
 
 export function door(side: number, destination: Room) {
   const group = new T.Group();
@@ -77,8 +88,8 @@ export function door(side: number, destination: Room) {
     hinge.add(part);
   }
   for (const x of [-1.21, 1.21]) panel(x, 2, 0, 0.18, 4, 0.2, "#794529");
-  const slab = panel(0, 4, 0, 2.78, 0.68, 0.22, "#28615c");
-  panel(0, 4.35, 0, 2.94, 0.1, 0.28, "#da965a");
+  const slab = panel(0, 4, 0, 2.78, 0.68, 0.22, "#69344d");
+  panel(0, 4.35, 0, 2.94, 0.1, 0.28, "#f4b191");
   const canvas = document.createElement("canvas");
   canvas.width = 512;
   canvas.height = 120;
@@ -104,15 +115,15 @@ export function door(side: number, destination: Room) {
       slab.material.emissive.setHex(on ? 0x34554b : 0);
     },
     label(room: Room) {
-      ctx.fillStyle = "#543424";
+      ctx.fillStyle = "#69344d";
       ctx.fillRect(0, 0, 512, 120);
-      ctx.strokeStyle = "#d9a16e";
+      ctx.strokeStyle = "#f4b191";
       ctx.lineWidth = 4;
       ctx.strokeRect(7, 7, 498, 106);
-      ctx.fillStyle = "#fff3d7";
+      ctx.fillStyle = "#fcf3f0";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.font = "bold 54px Georgia";
+      ctx.font = signFont();
       ctx.fillText(signs[room], 256, 60, 450);
       map.needsUpdate = true;
     },

@@ -478,7 +478,8 @@ export function studio(
     lamp.position.set(x, y - 0.52, -1.29);
     lamps.push(lamp);
     scene.add(lamp);
-    cyl(x, y + 1.6, -1.29, 0.023, 3, dark);
+    const ceiling = 5.93;
+    cyl(x, (y + ceiling) / 2, -1.29, 0.023, ceiling - y, dark);
     cyl(x, y + 0.27, -1.29, 0.111, 0.28, "#aa6533");
     cyl(x, y, -1.29, 0.14, 0.24, "#276453", 0.64);
     cyl(x, y - 0.13, -1.29, 0.63, 0.034, "#cc9447");

@@ -1,4 +1,6 @@
 "use client";
+import { StoreDialog, store } from "./StoreDialog";
+import type { ShirtColor } from "./longSleeve";
 import { order, paths, signs } from "./doors";
 import { rooms, type Room } from "./workshops";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -31,6 +33,7 @@ const minBrush = 4,
 
 export default function Home() {
   const [panel, open] = useState<Panel | null>(null);
+  const [shirtColor, setShirtColor] = useState<ShirtColor>("cream");
   const [room, setRoom] = useState<Room>("pottery");
   const [running, run] = useState(true);
   const [house, setHouse] = useState(true);
@@ -41,6 +44,7 @@ export default function Home() {
     run(!window.matchMedia("(prefers-reduced-motion: reduce)").matches);
   }, []);
   const [wheelUsed, setWheelUsed] = useState(false);
+  const [potteryEnabled, setPotteryEnabled] = useState(false);
   const [shopUsed, setShopUsed] = useState(false);
   // Fast Refresh can preserve a scene created by an older studio module.
   const createStudio = studio;
@@ -50,7 +54,26 @@ export default function Home() {
   } | null>(null);
   const shop = active?.factory === createStudio ? active.scene : null;
   const [cart, setCart] = useState<Record<number, number>>({});
-  const count = Object.values(cart).reduce((a, b) => a + b, 0);
+  const [preview, setPreview] = useState<boolean>();
+  const [liveCount, setLiveCount] = useState(0);
+  const [notice, setNotice] = useState("");
+  useEffect(() => {
+    const controller = new AbortController();
+    store("cart", undefined, undefined, controller.signal)
+      .then((data) => {
+        if (controller.signal.aborted) return;
+        setPreview(!!data.preview);
+        setPotteryEnabled(!!data.preview || !!data.potteryEnabled);
+        setLiveCount(data.cart?.totalQuantity ?? 0);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setPreview(false);
+      });
+    return () => controller.abort();
+  }, []);
+  const count = !preview
+    ? liveCount
+    : Object.values(cart).reduce((a, b) => a + b, 0);
   function adjust(id: number, amount: number) {
     const next = { ...cart, [id]: Math.max(0, (cart[id] || 0) + amount) };
     setCart(next);
@@ -129,7 +152,12 @@ export default function Home() {
       scene.dispose();
     };
   }, [createStudio, go]);
+  useEffect(() => shop?.changeShirt(shirtColor), [shop, shirtColor]);
   useEffect(() => shop?.switchRoom(room, house), [shop, room, house]);
+  useEffect(
+    () => shop?.enablePotteryShop(potteryEnabled),
+    [shop, potteryEnabled],
+  );
   useEffect(() => shop?.run(running), [shop, running]);
   useEffect(() => shop?.edit(editing), [shop, editing]);
   useEffect(() => shop?.setBrush(brush / 100), [brush, shop]);
@@ -169,6 +197,11 @@ export default function Home() {
             unoptimized
           />
         </picture>
+        {house && (
+          <button className="merch-shortcut" onClick={() => open("merch")}>
+            Merch
+          </button>
+        )}
         <button
           className="cart"
           aria-label={`Cart, ${count} items`}
@@ -195,7 +228,9 @@ export default function Home() {
       <button
         className="start shelf"
         ref={shelf}
-        hidden={house || !pottery || editing || !shop || shopUsed}
+        hidden={
+          !potteryEnabled || house || !pottery || editing || !shop || shopUsed
+        }
         onClick={() => {
           setShopUsed(true);
           open("collection");
@@ -262,9 +297,27 @@ export default function Home() {
             House view
           </button>
           {!house && room === "bedroom" && (
-            <button className="machine-control" onClick={() => open("merch")}>
-              Shop the closet ↗
-            </button>
+            <>
+              <div
+                className="shirt-switch"
+                role="group"
+                aria-label="Shirt color"
+              >
+                {(["cream", "charcoal"] as const).map((color) => (
+                  <button
+                    key={color}
+                    className={color}
+                    aria-label={color}
+                    title={color}
+                    aria-pressed={color === shirtColor}
+                    onClick={() => setShirtColor(color)}
+                  />
+                ))}
+              </div>
+              <button className="machine-control" onClick={() => open("merch")}>
+                Shop the closet ↗
+              </button>
+            </>
           )}
           {!house && room === "lounge" && (
             <button className="stairs" onClick={() => go("bedroom")}>
@@ -350,16 +403,56 @@ export default function Home() {
           )}
         </aside>
       )}
-      {shop && panel !== null && (
-        <Shop
-          key={panel}
-          shop={shop}
-          panel={panel}
-          cart={cart}
-          adjust={adjust}
-          open={open}
-        />
-      )}
+      {shop &&
+        panel !== null &&
+        (panel === "kiln" || preview ? (
+          <Shop
+            key={panel}
+            shop={shop}
+            panel={panel}
+            cart={cart}
+            adjust={adjust}
+            open={open}
+          />
+        ) : (
+          preview !== undefined && (
+            <StoreDialog
+              key={panel}
+              section={
+                panel === "cart"
+                  ? "cart"
+                  : panel === "merch" ||
+                      (typeof panel === "number" && shop.products[panel]?.merch)
+                    ? "merch"
+                    : "pottery"
+              }
+              slot={
+                typeof panel === "number"
+                  ? shop.products
+                      .slice(0, panel)
+                      .filter((p) => !!p.merch === !!shop.products[panel].merch)
+                      .length
+                  : undefined
+              }
+              onCount={setLiveCount}
+              potteryEnabled={potteryEnabled}
+              previewMerch={() =>
+                shop.products.flatMap((p, id) =>
+                  p.merch ? [{ name: p.name, src: shop.picture(id, 0) }] : [],
+                )
+              }
+              notice={notice}
+              close={() => {
+                setNotice("");
+                open(null);
+              }}
+              go={(section, message) => {
+                setNotice(message || "");
+                open(section === "pottery" ? "collection" : section);
+              }}
+            />
+          )
+        ))}
       {help && (
         <div className="overlay" onClick={() => show(false)}>
           <article role="dialog" aria-label="Studio guide">
@@ -384,10 +477,11 @@ export default function Home() {
             ) : pottery ? (
               <>
                 <p>
-                  Select a pot on the back shelves to view it or add it to your
-                  cart. Drag to look around and use + or − to zoom. Select the
-                  wheel to start throwing. The kiln glows when new pieces are
-                  coming soon.
+                  {potteryEnabled &&
+                    "Select a pot on the back shelves to shop. "}
+                  Drag to look around and use + or − to zoom. Select the wheel
+                  to start throwing. The kiln glows when new pieces are coming
+                  soon.
                 </p>
                 <p>
                   Drag the clay away from its center to widen it or inward to
@@ -460,6 +554,11 @@ function Shop({
         <button className="close" aria-label="Close" onClick={() => open(null)}>
           ×
         </button>
+        {panel !== "kiln" && (
+          <div className="store-note">
+            Studio preview · Checkout unavailable
+          </div>
+        )}
         {panel === "kiln" ? (
           <div className="coming-soon">
             <h1>Coming soon</h1>

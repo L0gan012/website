@@ -1398,16 +1398,8 @@ export function studio(
   }
   canvas.onpointercancel = endDrag;
 
-  let panelWidth = 0,
-    panelHeight = 0;
+  const wideControls = matchMedia("(max-height: 540px) and (min-width: 500px)");
   function resize() {
-    const landscape = innerHeight <= 540 && innerWidth >= 500;
-    // Reserve the room directory's footprint without changing ray coordinates.
-    panelWidth = landscape ? Math.min(272, innerWidth * 0.36) : 0;
-    panelHeight =
-      mobileLayout.matches && !landscape
-        ? T.MathUtils.clamp(innerHeight * 0.31, 216, 278)
-        : 0;
     highlight();
     showBrush();
     renderer.setPixelRatio(
@@ -1509,7 +1501,7 @@ export function studio(
     workLight.intensity = t * (2 + 14 * (1 - sky.uniforms.day.value));
     dirty = false;
     const portrait = camera.aspect < 0.85,
-      compact = innerWidth <= 760 && !panelWidth;
+      compact = innerWidth <= 760 && !wideControls.matches;
     const upstairsView = floorY / level;
     const portraitWeight = T.MathUtils.smoothstep(1 / camera.aspect, 1.1, 1.9);
     const narrow = portraitWeight * upstairsView;
@@ -1534,7 +1526,8 @@ export function studio(
         ? Math.max(5.65, 2.8 / camera.aspect)
         : Math.max(
             3.59,
-            (2.7 * innerHeight) / (innerWidth - (panelWidth ? 290 : 350)),
+            (2.7 * innerHeight) /
+              (innerWidth - (wideControls.matches ? 290 : 350)),
           ),
       t,
     );
@@ -1550,12 +1543,7 @@ export function studio(
         ? 0
         : Math.sin(Math.PI * travel);
     const span =
-      (mobileLayout.matches
-        ? Math.max(
-            (66 * innerHeight) / (innerWidth - panelWidth),
-            (60 * innerHeight) / Math.max(180, innerHeight - panelHeight - 66),
-          )
-        : Math.max(71, (portrait ? 52 : 65) / camera.aspect)) * orbit.zoom;
+      Math.max(71, (portrait ? 52 : 65) / camera.aspect) * orbit.zoom;
     fill.intensity = lift * 1.36;
     canvas.classList.toggle("reversed", Math.cos(a) < -0.01);
 
@@ -1651,9 +1639,8 @@ export function studio(
     camera.setViewOffset(
       innerWidth,
       innerHeight,
-      (panelWidth / 2) * lift + (compact ? 0 : (panelWidth ? 145 : 175) * t),
-      (panelHeight ? (panelHeight - 68) / 2 : panelWidth ? -22 : 0) * lift +
-        (compact ? innerHeight * 0.16 * t : 0),
+      compact ? 0 : (wideControls.matches ? 145 : 175) * t,
+      compact ? innerHeight * 0.16 * t : 0,
       innerWidth,
       innerHeight,
     );
@@ -1906,7 +1893,7 @@ export function studio(
       travel = 0;
       overview = whole;
       currentRoom = room;
-      if (reduced.matches) {
+      if (reduced.matches || (mobileLayout.matches && fromLift === 1)) {
         opening = undefined;
         floorY = !whole && room === "bedroom" ? level : 0;
         focusZ = whole ? centerZ : depthOf[room];

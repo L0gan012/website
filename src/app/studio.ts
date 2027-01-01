@@ -64,7 +64,6 @@ export function studio(
   });
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = T.PCFShadowMap;
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   const scene = new T.Scene(),
     camera = new T.PerspectiveCamera(43, 1, 0.05, 400);
   scene.background = new T.Color("#f4b191");
@@ -1177,9 +1176,10 @@ export function studio(
     zoom = 1,
     dirty = true;
   const wrap = (value: number) => Math.atan2(Math.sin(value), Math.cos(value));
+  const mobileLayout = matchMedia("(max-width: 900px), (max-height: 540px)");
   const orbit = {
-    azimuth: innerWidth < innerHeight ? 0.21 : 0.82,
-    elevation: innerWidth < innerHeight ? 1.04 : 0.75,
+    azimuth: mobileLayout.matches ? 0.57 : 0.82,
+    elevation: mobileLayout.matches ? 0.6 : 0.75,
     zoom: 1,
   };
   const desired = { ...orbit };
@@ -1397,9 +1397,22 @@ export function studio(
     drag = null;
   }
   canvas.onpointercancel = endDrag;
+
+  let panelWidth = 0,
+    panelHeight = 0;
   function resize() {
+    const landscape = innerHeight <= 540 && innerWidth >= 500;
+    // Reserve the room directory's footprint without changing ray coordinates.
+    panelWidth = landscape ? Math.min(272, innerWidth * 0.36) : 0;
+    panelHeight =
+      mobileLayout.matches && !landscape
+        ? T.MathUtils.clamp(innerHeight * 0.31, 216, 278)
+        : 0;
     highlight();
     showBrush();
+    renderer.setPixelRatio(
+      Math.min(devicePixelRatio, mobileLayout.matches ? 1.5 : 2),
+    );
     renderer.setSize(innerWidth, innerHeight, false);
     camera.aspect = innerWidth / innerHeight;
     camera.updateProjectionMatrix();
@@ -1496,18 +1509,33 @@ export function studio(
     workLight.intensity = t * (2 + 14 * (1 - sky.uniforms.day.value));
     dirty = false;
     const portrait = camera.aspect < 0.85,
-      compact = innerWidth <= 760;
+      compact = innerWidth <= 760 && !panelWidth;
     const upstairsView = floorY / level;
-    const narrow =
-      T.MathUtils.smoothstep(1 / camera.aspect, 1.1, 1.9) * upstairsView;
+    const portraitWeight = T.MathUtils.smoothstep(1 / camera.aspect, 1.1, 1.9);
+    const narrow = portraitWeight * upstairsView;
+    // Fade the framing adjustment as the camera leaves each workbench.
+    const nearRoom = (id: Room) =>
+      Math.max(
+        0,
+        1 - Math.hypot(focus - layout[id], focusZ - depthOf[id]) / 3,
+      ) *
+      (1 - upstairsView) *
+      portraitWeight;
     const framing = T.MathUtils.lerp(
-      portrait ? 10.4 : 9,
+      portrait
+        ? 10.4 + nearRoom("wood") * Math.max(0, 6.1 / camera.aspect - 10.4)
+        : 9,
       Math.max(10.4, 9.2 / camera.aspect - 2.4),
       narrow,
     );
     const dist = T.MathUtils.lerp(
       framing * zoom,
-      compact ? 5.65 : Math.max(3.59, (2.7 * innerHeight) / (innerWidth - 350)),
+      compact
+        ? Math.max(5.65, 2.8 / camera.aspect)
+        : Math.max(
+            3.59,
+            (2.7 * innerHeight) / (innerWidth - (panelWidth ? 290 : 350)),
+          ),
       t,
     );
     // Interpolate spherical coordinates on the shortest arc, with a curved approach.
@@ -1522,19 +1550,18 @@ export function studio(
         ? 0
         : Math.sin(Math.PI * travel);
     const span =
-      Math.max(71, (portrait ? 52 : 65) / camera.aspect) * orbit.zoom;
+      (mobileLayout.matches
+        ? Math.max(
+            (66 * innerHeight) / (innerWidth - panelWidth),
+            (60 * innerHeight) / Math.max(180, innerHeight - panelHeight - 66),
+          )
+        : Math.max(71, (portrait ? 52 : 65) / camera.aspect)) * orbit.zoom;
     fill.intensity = lift * 1.36;
     canvas.classList.toggle("reversed", Math.cos(a) < -0.01);
 
-    const livingFraming =
-      Math.max(
-        0,
-        1 - Math.hypot(focus - layout.lounge, focusZ - depthOf.lounge) / 3,
-      ) *
-      (1 - upstairsView) *
-      T.MathUtils.smoothstep(1 / camera.aspect, 1.1, 1.9);
-    const aimX =
-      focus + (1.84 * narrow + 1.48 * livingFraming) * Math.max(0, Math.cos(a));
+    const framingOffset =
+      1.84 * narrow + 1.48 * nearRoom("lounge") + 2.26 * nearRoom("lab");
+    const aimX = focus + framingOffset * Math.max(0, Math.cos(a));
     const targetY = T.MathUtils.lerp(
       1.73 + 0.32 * upstairsView,
       1.305 + height * 0.51,
@@ -1624,8 +1651,9 @@ export function studio(
     camera.setViewOffset(
       innerWidth,
       innerHeight,
-      compact ? 0 : 175 * t,
-      compact ? innerHeight * 0.16 * t : 0,
+      (panelWidth / 2) * lift + (compact ? 0 : (panelWidth ? 145 : 175) * t),
+      (panelHeight ? (panelHeight - 68) / 2 : panelWidth ? -22 : 0) * lift +
+        (compact ? innerHeight * 0.16 * t : 0),
       innerWidth,
       innerHeight,
     );

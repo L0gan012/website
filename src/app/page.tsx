@@ -27,6 +27,26 @@ function Icon({ path }: { path: string }) {
   );
 }
 
+const roomIcons: Record<Room, string> = {
+  pottery:
+    "M8 3h8m-7 0c2 6-6 6-5 12q.5 4 5 6h6q4.5-2 5-6c1-6-7-6-5-12M5 12q7 3 14 0M5 16q7 3 14 0",
+  bedroom:
+    "M3 5v15m18 0v-7a3 3 0 0 0-3-3h-7v6M3 16h18M8 11a1.5 1.5 0 1 0-3 0 1.5 1.5 0 1 0 3 0",
+  wood: "M3 21V8l9-5 9 5v13M6 21V10h12v11M6 14h12M6 18h12",
+  lab: "M3 4h18v13H3zM12 17v3m-4 0h8M9 8l-2 2 2 2m6-4 2 2-2 2",
+  lounge:
+    "M5 11V7q0-3 3-3h8q3 0 3 3v4M3 16v-4a2 2 0 0 1 4 0v2h10v-2a2 2 0 0 1 4 0v4q0 3-3 3H6q-3 0-3-3M6 19v2m12-2v2",
+  kitchen: "M4 3v5q0 3 3 3t3-3V3M7 3v18M19 21V3q-5 2-5 10h5",
+};
+const mobileRooms: Room[] = [
+  "pottery",
+  "bedroom",
+  "wood",
+  "lab",
+  "lounge",
+  "kitchen",
+];
+
 type Panel = "merch" | "kiln" | number | "cart" | "collection";
 const minBrush = 4,
   maxBrush = 28;
@@ -182,12 +202,16 @@ export default function Home() {
       </button>
       <header>
         <picture>
-          {!house && room === "bedroom" && (
-            <source
-              media="(max-aspect-ratio: 4/5)"
-              srcSet="/noodlin-wordmark-apricot.svg"
-            />
-          )}
+          {!house &&
+            (room === "bedroom" ||
+              room === "lab" ||
+              pottery ||
+              room === "wood") && (
+              <source
+                media="(max-aspect-ratio: 4/5)"
+                srcSet="/noodlin-wordmark-apricot.svg"
+              />
+            )}
           <Image
             className="brand"
             src="/noodlin-wordmark.svg"
@@ -249,6 +273,56 @@ export default function Home() {
       >
         Coming soon <Icon path="M5 19 18 6M6 6h12v12" />
       </button>
+      {!editing &&
+        (house ? (
+          <nav className="mobile-rooms" aria-label="Explore rooms">
+            <h2>Explore the house</h2>
+            <div>
+              {mobileRooms.map((id) => (
+                <button key={id} onClick={() => go(id)}>
+                  <Icon path={roomIcons[id]} />
+                  {signs[id]}
+                </button>
+              ))}
+            </div>
+          </nav>
+        ) : (
+          <nav className="mobile-dock" aria-label="Studio controls">
+            <button aria-label="House view" onClick={() => setHouse(true)}>
+              <Icon path="M2 11 12 3l10 8M5 9v12h14V9M10 21v-7h4v7" />
+            </button>
+            {pottery ? (
+              <button onClick={() => edit(true)}>Start throwing</button>
+            ) : room === "bedroom" ? (
+              <button onClick={() => open("merch")}>Shop the closet</button>
+            ) : room === "wood" || room === "lab" ? (
+              <button onClick={() => run(!running)}>
+                {running ? "Pause" : "Start"}{" "}
+                {room === "wood" ? "lathe" : "printer"}
+              </button>
+            ) : (
+              <button
+                onClick={() => go(room === "lounge" ? "bedroom" : "lounge")}
+              >
+                {room === "lounge" ? "Upstairs ↗" : "Living room ↗"}
+              </button>
+            )}
+            <label>
+              Rooms <Icon path="m6 9 6 6 6-6" />
+              <select
+                aria-label="Switch room"
+                value={room}
+                onChange={(e) => go(e.target.value as Room)}
+              >
+                {mobileRooms.map((id) => (
+                  <option value={id} key={id}>
+                    {signs[id]}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </nav>
+        ))}
       {!editing ? (
         <>
           {house ? (
@@ -366,8 +440,7 @@ export default function Home() {
           </div>
           <h1>Shape your vessel</h1>
           <p className="drag-tip">
-            Drag the clay to shape it. Scroll over the vessel to resize the
-            brush.
+            Drag the clay to shape it. Use the slider to resize the brush.
           </p>
           <div className="brush">
             <label>

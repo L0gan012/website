@@ -1,5 +1,6 @@
 import localFont from "next/font/local";
 import "./globals.css";
+import "./mobile.css";
 
 const heading = localFont({
   src: "./fonts/fredoka.ttf",

@@ -278,3 +278,27 @@ main:has(.room-links) .cart{background:var(--mulberry);color:var(--paper)}
 .stairs{bottom:92px;left:36px}
 @media(max-width:680px){.stairs{left:15px;bottom:146px}.stairs,.stairs+.machine-control{font-size:13px;padding:10px 12px}.stairs+.machine-control{left:auto;right:15px;transform:none}.upstairs{font-size:13px}}
 @media(min-width:671px){.pieces.merch{grid-template-columns:repeat(3,1fr)}}
+
+.store-note{padding:16px 60px 16px 22px;background:var(--blush);color:var(--mulberry);font-weight:600;max-width:min(94vw,640px)}
+.store-note button,.storefront .qty .remove{text-decoration:underline;background:none;width:auto;padding:2px 4px}
+.storefront select{display:block;width:100%;font:inherit;color:inherit;background:var(--paper);border:1px solid var(--mulberry);border-radius:12px;padding:12px;margin:8px 0 20px}
+.storefront img{object-fit:contain;aspect-ratio:1}
+.storefront .thumbs{flex-wrap:wrap}
+.storefront .thumbs button{flex-shrink:0}
+.storefront button:disabled{opacity:.55;cursor:default}
+.storefront .row{flex-wrap:wrap}
+.storefront .row>div{flex:1;min-width:150px}
+.storefront .no-photo{display:grid;place-items:center;background:var(--apricot);min-height:70px;padding:12px;border-radius:12px}
+.storefront .gallery>.no-photo{aspect-ratio:1;width:100%;font-size:36px}
+.storefront .info strong{display:block;margin-bottom:18px}
+.storefront .thumbs{justify-content:center;gap:7px}
+@media(max-width:760px){.storefront .thumbs button{padding:2px}.storefront .thumbs img{width:34px;height:34px}.storefront .info{padding:18px 22px}.storefront .gallery>img{height:26dvh}}
+header .merch-shortcut{width:auto;margin-left:auto;margin-right:8px;padding:0 15px}
+.merch-shortcut+.cart{margin-left:0}
+.pieces.merch figure{margin:0;text-align:center}
+@media(max-width:440px){header .merch-shortcut{padding:0 10px;margin-right:5px;font-size:14px}header:has(.merch-shortcut) .brand{width:min(33vw,130px)}.pieces.merch:has(figure){grid-template-columns:1fr}.pieces.merch figure img{max-width:190px;display:block;margin:0 auto 6px}}
+.shirt-switch{position:fixed;display:flex;align-items:center;gap:3px;left:50%;transform:translateX(-50%);top:28px;padding:10px 12px;background:var(--paper);border-radius:32px;box-shadow:0 5px 24px #30252b38}
+.shirt-switch button{padding:0;height:23px;width:23px;border:1px solid #69344d30;background:#efe5d9;margin:0 4px}
+.shirt-switch button.charcoal{background:#424348}
+.shirt-switch button[aria-pressed=true]{outline:2px solid var(--mulberry);outline-offset:2px}
+@media(max-width:790px){.shirt-switch{top:74px}}

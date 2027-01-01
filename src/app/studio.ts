@@ -1,3 +1,4 @@
+import type { ShirtColor } from "./longSleeve";
 import { staircase, landing, upperFloor as level } from "./staircase";
 import { bedroom } from "./bedroom";
 import { exterior } from "./exterior";
@@ -358,6 +359,7 @@ export function studio(
     h: number;
     r: number;
   }[] = [];
+  let potteryEnabled = false;
   const targets = new Map<T.Object3D, number>();
   // Display shelves
   for (const x of [-1.54, 2.08]) box(x, 2.62, -3.88, 0.13, 3.95, 0.2, wood);
@@ -718,10 +720,15 @@ export function studio(
   pottery.push(...scene.children.slice(floorStart));
   const spaces = new Map<Room, ReturnType<typeof workshop>>();
 
-  const logo = new T.TextureLoader().load("/noodlin-wordmark.svg", () => {
+  let shirt: ReturnType<typeof bedroom>["shirt"] | undefined;
+  const refreshCloset = () => {
     dirty = true;
     cache.clear();
-  });
+  };
+  const logo = new T.TextureLoader().load(
+    "/noodlin-wordmark.svg",
+    refreshCloset,
+  );
   logo.colorSpace = T.SRGBColorSpace;
   const stairs = staircase();
   scene.add(stairs.group);
@@ -784,11 +791,14 @@ export function studio(
     if (id === "pottery") fittings.add(...pottery);
     else if (id === "bedroom") {
       const index = scene.children.length;
-      for (const product of bedroom(
+      const closet = bedroom(
         scene,
         { box, cyl, mesh, plant, shadow },
         logo,
-      )) {
+        refreshCloset,
+      );
+      shirt = closet.shirt;
+      for (const product of closet.items) {
         for (const part of product.parts) targets.set(part, products.length);
         products.push(product);
       }
@@ -1225,7 +1235,10 @@ export function studio(
     if (active) return active.machine.has(first.object) ? "machine" : undefined;
     if (kiln.has(first.object)) return "kiln";
     if (wheel.includes(first.object as T.Mesh)) return "wheel";
-    return targets.get(first.object);
+    const product = targets.get(first.object);
+    return product !== undefined && (potteryEnabled || products[product].merch)
+      ? product
+      : undefined;
   }
   type Target = ReturnType<typeof hit>;
   let hovered: Target;
@@ -1884,6 +1897,13 @@ export function studio(
       }
       dirty = true;
     },
+    changeShirt(color: ShirtColor) {
+      shirt?.change(color);
+      refreshCloset();
+    },
+    enablePotteryShop(enabled: boolean) {
+      potteryEnabled = enabled;
+    },
     run(on: boolean) {
       playing = on;
       dirty = true;
@@ -1928,6 +1948,7 @@ export function studio(
         }
       });
       for (const entry of doors) entry.dispose();
+      shirt?.dispose();
       logo.dispose();
       shade.map?.dispose();
       sun.shadow.dispose();

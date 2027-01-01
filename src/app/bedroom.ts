@@ -1,3 +1,4 @@
+import { longSleeve } from "./longSleeve";
 import * as T from "three";
 import type { Tools } from "./workshops";
 
@@ -5,6 +6,7 @@ export function bedroom(
   scene: T.Scene,
   { box, cyl, mesh, plant, shadow }: Tools,
   logo: T.Texture,
+  refresh: () => void,
 ) {
   const walnut = "#75432c",
     oak = "#ba7243",
@@ -53,11 +55,11 @@ export function bedroom(
   box(-1.43, 0.69, -1.94, 1.06, 1.18, 1.02, oak, 0.04);
   box(-1.43, 0.93, -1.4, 0.91, 0.47, 0.063, walnut);
   box(-1.43, 0.96, -1.34, 0.32, 0.05, 0.06, gold);
-  cyl(-1.43, 1.49, -1.94, 0.085, 0.47, gold);
+  cyl(-1.69, 1.49, -1.94, 0.085, 0.47, gold);
   mesh(
     new T.SphereGeometry(0.33),
     new T.MeshBasicMaterial({ color: "#fff0bf" }),
-    -1.43,
+    -1.69,
     1.99,
     -1.94,
   );
@@ -129,39 +131,7 @@ export function bedroom(
     );
   const start = scene.children.length;
   // The first mesh of each item sits at its base for gallery framing.
-  const shape = new T.Shape();
-  shape.moveTo(-0.64, 0);
-  for (const [x, y] of [
-    [-0.61, 1.22],
-    [-0.89, 1.04],
-    [-1.11, 1.53],
-    [-0.67, 1.87],
-    [-0.31, 1.98],
-  ])
-    shape.lineTo(x, y);
-  shape.bezierCurveTo(-0.26, 1.64, 0.26, 1.64, 0.31, 1.98);
-  for (const [x, y] of [
-    [0.67, 1.87],
-    [1.11, 1.53],
-    [0.89, 1.04],
-    [0.61, 1.22],
-    [0.64, 0],
-  ])
-    shape.lineTo(x, y);
-  shape.closePath();
-  mesh(
-    new T.ExtrudeGeometry(shape, {
-      depth: 0.15,
-      bevelThickness: 0.034,
-      bevelSize: 0.035,
-      bevelSegments: 4,
-    }),
-    pink,
-    -0.21,
-    1.99,
-    -2.84,
-  );
-  mark(-0.21, 3.31, -2.646, 0.97);
+  const shirt = longSleeve(mesh, refresh);
   const second = scene.children.length;
   mesh(
     new T.TorusGeometry(0.43, 0.058, 10, 40, Math.PI),
@@ -188,33 +158,35 @@ export function bedroom(
   mark(4.34, 2.69, -2.36, 0.58);
   const parts = (a: number, b?: number) =>
     scene.children.slice(a, b) as T.Mesh[];
-  return [
-    {
-      name: "Apricot studio tee",
-      price: 32,
-      description:
-        "A relaxed apricot tee with the Noodlin wordmark in mulberry.",
-      parts: parts(start, second),
-      h: 2,
-      r: 1.12,
-    },
-    {
-      name: "Market tote",
-      price: 24,
-      description:
-        "A cream carryall with long handles and a mulberry Noodlin print.",
-      parts: parts(second, third),
-      h: 2.26,
-      r: 0.87,
-    },
-    {
-      name: "Mulberry cap",
-      price: 28,
-      description:
-        "A low-profile cap with a curved brim, cream logo patch and apricot top button.",
-      parts: parts(third),
-      h: 0.68,
-      r: 0.78,
-    },
-  ].map((item) => ({ ...item, merch: true }));
+  return {
+    shirt,
+    items: [
+      {
+        name: "Noodlin Studio Long Sleeve",
+        price: 34,
+        description: "A long-sleeve crewneck with a small Noodlin chest print.",
+        parts: parts(start, second),
+        h: 2.6,
+        r: 1.12,
+      },
+      {
+        name: "Market tote",
+        price: 24,
+        description:
+          "A cream carryall with long handles and a mulberry Noodlin print.",
+        parts: parts(second, third),
+        h: 2.26,
+        r: 0.87,
+      },
+      {
+        name: "Mulberry cap",
+        price: 28,
+        description:
+          "A low-profile cap with a curved brim, cream logo patch and apricot top button.",
+        parts: parts(third),
+        h: 0.68,
+        r: 0.78,
+      },
+    ].map((item) => ({ ...item, merch: true })),
+  };
 }
